@@ -8,7 +8,7 @@
  * [HOTEL-SYNC] دعم بيانات الضيف المعبأة مسبقاً، والحجز لشخص آخر، وتفاصيل التحويل البنكي والعملات.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useLocale } from 'next-intl';
 import { CheckCircle2 } from 'lucide-react';
 import type { Hotel, BankAccount } from '@/types';
@@ -136,8 +136,16 @@ export default function BookingPage({
       : null
   );
   const [confirmedPaymentMethod, setConfirmedPaymentMethod] = useState<string>('transfer');
+  const [receiptUploaded, setReceiptUploaded] = useState(false);
+  const [receiptUploadFailed, setReceiptUploadFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
+  const bookingIntentKeyRef = useRef<string>('');
+
+  // Reset booking intent key whenever the booking selection itself changes
+  useEffect(() => {
+    bookingIntentKeyRef.current = '';
+  }, [hotel.id, roomId, checkIn, checkOut, guests]);
 
   // [FIX M-8] السعر من server-action
   const [pricePreview, setPricePreview] = useState<PricePreview | null>(null);
@@ -179,38 +187,54 @@ export default function BookingPage({
   }, [hotel.id, roomId, checkIn, checkOut, locale]);
 
   async function handleConfirm(paymentData: PaymentSubmitData) {
-    if (!guestData) return;
+    if (!guestData || isSubmitting) return;
+
+    if (!bookingIntentKeyRef.current) {
+      bookingIntentKeyRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `web-${crypto.randomUUID()}`
+          : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
 
     setIsSubmitting(true);
     setBookingError(null);
 
-    const result = await createBooking({
-      hotelId: hotel.id,
-      roomId: roomId || undefined,
-      guestName: guestData.name,
-      guestEmail: guestData.email,
-      guestPhone: guestData.phone,
-      checkIn: toISODatetime(checkIn),
-      checkOut: toISODatetime(checkOut),
-      guests,
-      paymentMethod: paymentData.paymentMethod,
-      selectedCurrencyCode: paymentData.selectedCurrencyCode || 'USD',
-      isForAnotherGuest: guestData.isForAnotherGuest || false,
-      anotherGuestName: guestData.isForAnotherGuest ? guestData.anotherGuestName || '' : undefined,
-      anotherGuestPhone: guestData.isForAnotherGuest ? guestData.anotherGuestPhone || '' : undefined,
-      senderName: paymentData.senderName,
-      senderNumber: paymentData.senderNumber,
-      transferAmount: paymentData.transferAmount,
-      transferCurrencyCode: paymentData.transferCurrencyCode,
-      transferToNumber: paymentData.transferToNumber,
-      receiptDataUrl: paymentData.receiptDataUrl,
-      receiptFileName: paymentData.receiptFileName,
-      notes: guestData.requests || undefined,
-    });
+    const result = await createBooking(
+      {
+        hotelId: hotel.id,
+        roomId: roomId || undefined,
+        guestName: guestData.name,
+        guestEmail: guestData.email,
+        guestPhone: guestData.phone,
+        checkIn: toISODatetime(checkIn),
+        checkOut: toISODatetime(checkOut),
+        guests,
+        paymentMethod: paymentData.paymentMethod,
+        selectedCurrencyCode: paymentData.selectedCurrencyCode || 'USD',
+        isForAnotherGuest: guestData.isForAnotherGuest || false,
+        anotherGuestName: guestData.isForAnotherGuest ? guestData.anotherGuestName || '' : undefined,
+        anotherGuestPhone: guestData.isForAnotherGuest ? guestData.anotherGuestPhone || '' : undefined,
+        senderName: paymentData.senderName,
+        senderNumber: paymentData.senderNumber,
+        transferAmount: paymentData.transferAmount,
+        transferCurrencyCode: paymentData.transferCurrencyCode,
+        transferToNumber: paymentData.transferToNumber,
+        receiptDataUrl: paymentData.receiptDataUrl,
+        receiptFileName: paymentData.receiptFileName,
+        notes: guestData.requests || undefined,
+      },
+      bookingIntentKeyRef.current
+    );
 
     if (result.success) {
+      const hadReceipt =
+        paymentData.paymentMethod === 'transfer' && Boolean(paymentData.receiptDataUrl);
+      const uploaded = Boolean('receiptUploaded' in result && result.receiptUploaded);
       setCode(result.code);
       setConfirmedPaymentMethod(paymentData.paymentMethod);
+      setReceiptUploaded(uploaded);
+      setReceiptUploadFailed(hadReceipt && !uploaded);
+      bookingIntentKeyRef.current = '';
       setStep('confirm');
     } else if (result.error?.code === 'VERIFICATION_REQUIRED') {
       window.location.href = `/${locale}/verify-account?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
@@ -228,6 +252,8 @@ export default function BookingPage({
         <ConfirmationStep
           code={code}
           paymentMethod={confirmedPaymentMethod}
+          receiptUploaded={receiptUploaded}
+          receiptUploadFailed={receiptUploadFailed}
           hotelName={hotel?.name}
           guestName={
             guestData?.isForAnotherGuest && guestData?.anotherGuestName

@@ -5,6 +5,8 @@ import { CheckCircle2, Copy, MessageCircle } from 'lucide-react';
 interface ConfirmationStepProps {
   code: string;
   paymentMethod: string;
+  receiptUploaded?: boolean;
+  receiptUploadFailed?: boolean;
   hotelName?: string;
   guestName: string;
   checkIn: string;
@@ -15,6 +17,8 @@ interface ConfirmationStepProps {
 export default function ConfirmationStep({
   code,
   paymentMethod,
+  receiptUploaded = false,
+  receiptUploadFailed = false,
   hotelName,
   guestName,
   checkIn,
@@ -63,16 +67,33 @@ export default function ConfirmationStep({
           </p>
         </div>
 
-        {/* Whatsapp Prompt */}
-        {paymentMethod === 'transfer' && (
+        {/* Receipt upload status & Whatsapp Prompt */}
+        {paymentMethod === 'transfer' && receiptUploadFailed && (
+          <div className="mb-6 p-5 bg-red-50 border border-red-200 rounded-2xl text-center">
+            <p className="text-sm font-black text-red-800 mb-2">تنبيه: تعذر رفع صورة الإيصال تلقائياً</p>
+            <p className="text-xs text-red-700 mb-4 leading-relaxed font-medium">
+              تم تسجيل طلب حجزك برقم <span className="font-bold">{code}</span>، ولكن لم يتم حفظ صورة إيصال التحويل بسبب خطأ مؤقت. يرجى إرسال صورة سند التحويل الآن عبر واتساب لاعتماد حجزك.
+            </p>
+            <a href={`https://wa.me/967735333552?text=${encodeURIComponent('أهلاً مساري،\nأود إرسال إيصال التحويل لتأكيد حجزي الفندقي.\nرقم الحجز المرجعي: ' + code + '\nمرفق إشعار التحويل البنكي:')}`} target="_blank" rel="noreferrer"
+                className="flex items-center justify-center gap-2 w-full text-white font-black py-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/20 hover:-translate-y-0.5 hover:shadow-xl hover:scale-105 duration-300">
+              <MessageCircle size={20} /> إرسال الإيصال عبر واتساب الآن
+            </a>
+          </div>
+        )}
+
+        {paymentMethod === 'transfer' && !receiptUploadFailed && (
           <div className="mb-6 p-5 bg-emerald-50 border border-emerald-100 rounded-2xl text-center">
-            <p className="text-sm font-black text-emerald-800 mb-2">الخطوة المطلوبة الآن</p>
+            <p className="text-sm font-black text-emerald-800 mb-2">
+              {receiptUploaded ? 'تم استلام إيصال التحويل بنجاح' : 'الخطوة المطلوبة الآن'}
+            </p>
             <p className="text-xs text-emerald-600 mb-4 leading-relaxed font-medium">
-              لإعتماد حجزك الفندقي، يرجى إرسال صورة سند التحويل البنكي مع رقم الحجز المرجعي أعلاه إلى خدمة العملاء.
+              {receiptUploaded
+                ? 'تم رفع صورة إيصال التحويل وربطها بحجزك تلقائياً. سيقوم فريق مساري بمراجعتها وتأكيد الحجز، ويمكنك المتابعة عبر واتساب عند الحاجة.'
+                : 'لإعتماد حجزك الفندقي، يرجى إرسال صورة سند التحويل البنكي مع رقم الحجز المرجعي أعلاه إلى خدمة العملاء.'}
             </p>
             <a href={`https://wa.me/967735333552?text=${encodeURIComponent('أهلاً مساري،\nأود تأكيد حجز الفندق الخاص بي.\nرقم الحجز المرجعي: ' + code + '\nمرفق إشعار التحويل البنكي:')}`} target="_blank" rel="noreferrer"
                 className="flex items-center justify-center gap-2 w-full text-white font-black py-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/20 hover:-translate-y-0.5 hover:shadow-xl hover:scale-105 duration-300">
-              <MessageCircle size={20} /> إرسال الإشعار عبر واتساب
+              <MessageCircle size={20} /> {receiptUploaded ? 'متابعة الحجز عبر واتساب' : 'إرسال الإشعار عبر واتساب'}
             </a>
           </div>
         )}

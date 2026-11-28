@@ -143,17 +143,22 @@ export const RATE_LIMIT_RESPONSE = {
 };
 
 // ─── دالة مساعدة لاستخراج IP من الطلب ──────────────────────────────────────
-// تعمل مع: Vercel, Cloudflare, Nginx, localhost
+// تعمل مع: Cloudflare, Hostinger/Nginx, localhost
+// يفضّل الرؤوس التي يضبطها الوكيل الموثوق أو آخر hop في X-Forwarded-For لمنع التزوير
 export function getClientIp(headersList: Headers): string {
-  // x-forwarded-for قد يحتوي على قائمة IPs مفصولة بفواصل — نأخذ الأول
+  const cfIp = headersList.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp;
+
+  const realIp = headersList.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+
   const forwarded = headersList.get('x-forwarded-for');
   if (forwarded) {
-    return forwarded.split(',')[0].trim();
+    const hops = forwarded.split(',').map((s) => s.trim()).filter(Boolean);
+    if (hops.length > 0) {
+      return hops[hops.length - 1];
+    }
   }
 
-  return (
-    headersList.get('x-real-ip') ??
-    headersList.get('cf-connecting-ip') ?? // Cloudflare
-    '127.0.0.1'
-  );
+  return '127.0.0.1';
 }

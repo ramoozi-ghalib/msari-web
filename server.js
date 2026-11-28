@@ -5,6 +5,7 @@ process.on('uncaughtException', (err) => {
   console.error('═══════════════════════════════════════════');
   console.error('[FATAL UNCAUGHT EXCEPTION]:', err);
   console.error('═══════════════════════════════════════════');
+  process.exit(1);
 });
 
 process.on('unhandledRejection', (reason) => {

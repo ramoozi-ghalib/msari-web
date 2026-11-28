@@ -10,8 +10,8 @@
  *   4. Non-image payloads entirely                         -> data:image/ prefix
  *
  * This module is dependency-free (no Firestore/Next imports) so it can be
- * unit-tested directly. It enforces the boundary INSIDE msari_web; it does
- * not alter any Operational API contract (no booking API exists — proven).
+ * unit-tested directly. It enforces receipt byte/MIME/magic-byte validation
+ * inside msari_web before forwarding uploads to POST /v1/bookings/:id/payment.
  */
 
 /** Maximum accepted receipt size: 5 MB (binary, after base64 decode). */
