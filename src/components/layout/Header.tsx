@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Menu, X, ChevronDown, Hotel, Plane, Car,
-  User, Phone, Home, LogOut, BookOpen, Smartphone, Info, Headphones, ArrowLeft
+  User, Phone, Home, LogOut, BookOpen, Smartphone, Info, Headphones, ArrowLeft, Briefcase
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { whatsappLink } from '@/lib/site-config';
@@ -48,6 +48,9 @@ export default function Header() {
     name: session.user.name || session.user.email || 'المستخدم',
     email: session.user.email || '',
     image: session.user.image || '',
+    canViewAgentCommissions:
+      session.user.accountType === 'travel_agent' &&
+      (session.user.agentStatus === 'approved' || session.user.agentStatus === 'suspended'),
   } : null;
   const logout = () => signOut({ callbackUrl: '/' });
 
@@ -217,6 +220,9 @@ export default function Header() {
                       {[
                         { href: '/account/profile', icon: User, label: 'الملف الشخصي' },
                         { href: '/account/bookings', icon: BookOpen, label: 'حجوزاتي' },
+                        ...(user.canViewAgentCommissions
+                          ? [{ href: '/account/agent', icon: Briefcase, label: 'حجوزاتي وعمولاتي' }]
+                          : []),
                       ].map(item => (
                         <Link key={item.href} href={item.href} onClick={() => setUserMenuOpen(false)}
                           className="flex items-center gap-2 px-4 py-2 text-xs text-neutral-700 hover:bg-neutral-50 font-bold">
@@ -414,7 +420,20 @@ export default function Header() {
               </div>
 
               {/* Partner CTA Link */}
-              <div className="mt-3.5 pt-3.5 border-t border-white/15">
+              <div className="mt-3.5 pt-3.5 border-t border-white/15 space-y-2">
+                {isAuthenticated && user?.canViewAgentCommissions && (
+                  <Link
+                    href="/account/agent"
+                    onClick={() => setMobileOpen(false)}
+                    className="w-full flex items-center justify-between p-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-black text-white"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Briefcase size={15} className="text-emerald-300" />
+                      <span>حجوزاتي وعمولاتي</span>
+                    </span>
+                    <ArrowLeft size={13} className="text-white/70" />
+                  </Link>
+                )}
                 <Link
                   href="/add-hotel"
                   onClick={() => setMobileOpen(false)}

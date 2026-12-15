@@ -1,6 +1,8 @@
 import { Metadata } from 'next';
 import { requireAuth } from '@/lib/session';
 import { db, admin } from '@/lib/firebase-admin';
+import { getMyTravelAgentStatus, getPublicTravelAgentsConfig } from '@/actions/travel-agents';
+import type { TravelAgentMe } from '@/lib/travel-agents';
 import ProfileClient from './ProfileClient';
 
 export const metadata: Metadata = {
@@ -68,5 +70,27 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
     console.warn('[ProfilePage] Failed to fetch customer document from Firestore:', err);
   }
 
-  return <ProfileClient user={enrichedUser} locale={locale} />;
+  let agentMe: TravelAgentMe | null = null;
+  let agentSignupEnabled = false;
+  try {
+    const [agRes, agCfg] = await Promise.all([
+      getMyTravelAgentStatus(),
+      getPublicTravelAgentsConfig(),
+    ]);
+    if (agRes.success && agRes.data?.isAgent) {
+      agentMe = agRes.data;
+    }
+    agentSignupEnabled = agCfg.enabled === true;
+  } catch {
+    // Non-fatal: fallback to Firestore if needed
+  }
+
+  return (
+    <ProfileClient
+      user={enrichedUser}
+      locale={locale}
+      agentMe={agentMe}
+      agentSignupEnabled={agentSignupEnabled}
+    />
+  );
 }

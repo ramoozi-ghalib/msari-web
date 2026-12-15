@@ -699,6 +699,10 @@ export const getHotelBySlugDirect = async (slug: string): Promise<Hotel | null> 
           numberOfBeds: Number(rdata.numberOfBeds || 1),
           numberOfBathrooms: Number(rdata.numberOfBathrooms || 1),
           numberOfRooms: Number(rdata.numberOfRooms || 1),
+          availableUnitsCount:
+            Number.isFinite(Number(rdata.availableUnitsCount)) && Number(rdata.availableUnitsCount) >= 1
+              ? Math.min(500, Math.floor(Number(rdata.availableUnitsCount)))
+              : 1,
           area: rdata.area || rdata.roomArea || rdata.space,
           images: rdata.images || (rdata.mainImageUrl ? [rdata.mainImageUrl] : []),
           mainImageUrl: rdata.mainImageUrl || '',

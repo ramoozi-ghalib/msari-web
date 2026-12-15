@@ -48,6 +48,7 @@ export interface Room {
   numberOfBeds?: number;
   numberOfBathrooms?: number;
   numberOfRooms?: number;
+  availableUnitsCount?: number;
   area?: number | string;
   pricePerNight: number;
   originalPricePerNight?: number;

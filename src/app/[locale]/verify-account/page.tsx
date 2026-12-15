@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { checkAccountVerificationStatus } from '@/actions/auth';
+import { db } from '@/lib/firebase-admin';
 import { getSafeRedirect } from '@/lib/safeRedirect';
 import VerifyAccountClient from '@/components/auth/VerifyAccountClient';
 
@@ -17,9 +18,10 @@ export default async function VerifyAccountPage(props: {
   const [{ locale }, params] = await Promise.all([props.params, props.searchParams]);
 
   const rawRedirect = typeof params.redirect === 'string' ? params.redirect : '/';
+  const verificationMode = params.mode === 'agent' ? 'agent' : 'user';
   let safeRedirect = getSafeRedirect(rawRedirect);
   if (safeRedirect.includes('/verify-account')) {
-    safeRedirect = `/${locale}`;
+    safeRedirect = verificationMode === 'agent' ? `/${locale}/account/agent?onboarding=1` : `/${locale}`;
   }
 
   const session = await auth();
@@ -35,9 +37,26 @@ export default async function VerifyAccountPage(props: {
     session.user.pendingPhone ||
     undefined;
   const hasAnyPhone = Boolean(verifiedPhone || pendingPhone);
-  const isVerifiedOnServer = liveStatus.authenticated && liveStatus.isVerified && Boolean(verifiedPhone);
 
-  if (isVerifiedOnServer && session.user.isVerified) {
+  let whatsappVerified = false;
+  if (verificationMode === 'agent' && session.user.id) {
+    try {
+      const custSnap = await db.collection('customers').doc(session.user.id).get();
+      if (custSnap.exists) {
+        const d = custSnap.data();
+        whatsappVerified = d?.phoneVerificationMethod === 'whatsapp' && Boolean(d?.phoneNumber);
+      }
+    } catch {
+      whatsappVerified = false;
+    }
+  }
+
+  const isVerifiedOnServer =
+    verificationMode === 'agent'
+      ? whatsappVerified
+      : liveStatus.authenticated && liveStatus.isVerified && Boolean(verifiedPhone);
+
+  if (isVerifiedOnServer && (verificationMode === 'agent' || session.user.isVerified)) {
     redirect(safeRedirect);
   }
 
@@ -51,6 +70,7 @@ export default async function VerifyAccountPage(props: {
       redirectTo={safeRedirect}
       locale={locale}
       alreadyVerifiedOnServer={alreadyVerifiedOnServer}
+      verificationMode={verificationMode}
     />
   );
 }

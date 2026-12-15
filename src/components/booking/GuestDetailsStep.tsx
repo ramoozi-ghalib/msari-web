@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, User, Mail, Phone, UserCheck, Users } from 'lucide-react';
+import { ArrowRight, User, Mail, Phone, UserCheck, Users, Lock } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -38,12 +38,19 @@ export type GuestFormData = z.infer<typeof guestSchema>;
 interface GuestDetailsStepProps {
   defaultValues?: Partial<GuestFormData>;
   onNext: (data: GuestFormData) => void;
+  /** When true (approved Travel Agent), locks "Book for another guest" ON & mandatory. */
+  forceAnotherGuest?: boolean;
 }
 
-export default function GuestDetailsStep({ defaultValues, onNext }: GuestDetailsStepProps) {
+export default function GuestDetailsStep({
+  defaultValues,
+  onNext,
+  forceAnotherGuest = false,
+}: GuestDetailsStepProps) {
   const [isAnotherGuestActive, setIsAnotherGuestActive] = useState<boolean>(
-    defaultValues?.isForAnotherGuest || false
+    forceAnotherGuest || defaultValues?.isForAnotherGuest || false
   );
+  const effectiveAnotherGuest = forceAnotherGuest || isAnotherGuestActive;
 
   const {
     register,
@@ -56,7 +63,7 @@ export default function GuestDetailsStep({ defaultValues, onNext }: GuestDetails
       name: defaultValues?.name || '',
       email: defaultValues?.email || '',
       phone: defaultValues?.phone || '',
-      isForAnotherGuest: defaultValues?.isForAnotherGuest || false,
+      isForAnotherGuest: forceAnotherGuest || defaultValues?.isForAnotherGuest || false,
       anotherGuestName: defaultValues?.anotherGuestName || '',
       anotherGuestPhone: defaultValues?.anotherGuestPhone || '',
       requests: defaultValues?.requests || '',
@@ -64,6 +71,7 @@ export default function GuestDetailsStep({ defaultValues, onNext }: GuestDetails
   });
 
   const toggleAnotherGuest = () => {
+    if (forceAnotherGuest) return;
     const nextState = !isAnotherGuestActive;
     setIsAnotherGuestActive(nextState);
     setValue('isForAnotherGuest', nextState, { shouldValidate: true });
@@ -174,12 +182,15 @@ export default function GuestDetailsStep({ defaultValues, onNext }: GuestDetails
           )}
         </div>
 
-        {/* Book for another person toggle (مطابق لتطبيق مساري) */}
+        {/* Book for another person toggle (locked ON for approved Travel Agents) */}
         <div className="pt-2 pb-2">
           <div
             onClick={toggleAnotherGuest}
-            className={`flex items-center justify-between p-4 rounded-xl border-2 cursor-pointer transition-all ${
-              isAnotherGuestActive
+            aria-disabled={forceAnotherGuest}
+            className={`flex items-center justify-between p-4 rounded-xl border-2 transition-all ${
+              forceAnotherGuest ? 'cursor-default' : 'cursor-pointer'
+            } ${
+              effectiveAnotherGuest
                 ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)]/5'
                 : 'border-neutral-200 hover:border-neutral-300 bg-neutral-50/50'
             }`}
@@ -187,7 +198,7 @@ export default function GuestDetailsStep({ defaultValues, onNext }: GuestDetails
             <div className="flex items-center gap-3">
               <div
                 className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
-                  isAnotherGuestActive
+                  effectiveAnotherGuest
                     ? 'bg-[var(--brand-primary)] text-white'
                     : 'bg-neutral-200 text-neutral-500'
                 }`}
@@ -196,37 +207,48 @@ export default function GuestDetailsStep({ defaultValues, onNext }: GuestDetails
               </div>
               <div>
                 <p className="text-sm font-bold text-neutral-900">
-                  {isAnotherGuestActive
-                    ? 'الحجز لشخص آخر مفعّل'
-                    : 'هل ترغب بالحجز لشخص آخر؟'}
+                  {forceAnotherGuest
+                    ? 'حجز باسم النزيل (إلزامي لوكيل السفر)'
+                    : effectiveAnotherGuest
+                      ? 'الحجز لشخص آخر مفعّل'
+                      : 'هل ترغب بالحجز لشخص آخر؟'}
                 </p>
                 <p className="text-xs text-neutral-400">
-                  {isAnotherGuestActive
-                    ? 'سيتم تسجيل الحجز باسم وبيانات النزيل الفعلي'
-                    : 'فعّل هذا الخيار إذا كان الحجز مخصصاً لشخص غير صاحب الحساب'}
+                  {forceAnotherGuest
+                    ? 'أدخل الاسم الكامل ورقم هاتف النزيل الفعلي لإتمام الحجز'
+                    : effectiveAnotherGuest
+                      ? 'سيتم تسجيل الحجز باسم وبيانات النزيل الفعلي'
+                      : 'فعّل هذا الخيار إذا كان الحجز مخصصاً لشخص غير صاحب الحساب'}
                 </p>
               </div>
             </div>
-            <div
-              className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${
-                isAnotherGuestActive ? 'bg-[var(--brand-primary)]' : 'bg-neutral-300'
-              }`}
-            >
+            {forceAnotherGuest ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--brand-primary)]/10 text-[var(--brand-primary)] text-xs font-bold shrink-0">
+                <Lock size={13} />
+                إلزامي
+              </span>
+            ) : (
               <div
-                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                  isAnotherGuestActive ? 'translate-x-6' : 'translate-x-0'
+                className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${
+                  effectiveAnotherGuest ? 'bg-[var(--brand-primary)]' : 'bg-neutral-300'
                 }`}
-              />
-            </div>
+              >
+                <div
+                  className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                    effectiveAnotherGuest ? 'translate-x-6' : 'translate-x-0'
+                  }`}
+                />
+              </div>
+            )}
           </div>
         </div>
 
         {/* Other Guest Fields */}
-        {isAnotherGuestActive && (
+        {effectiveAnotherGuest && (
           <div className="p-5 rounded-2xl bg-neutral-50 border border-neutral-200 space-y-4 animate-in fade-in slide-in-from-top-2">
             <h3 className="text-sm font-black text-neutral-800 flex items-center gap-2">
               <User size={16} className="text-[var(--brand-primary)]" />
-              بيانات النزيل الفعلي (الضيف الآخر)
+              {forceAnotherGuest ? 'بيانات النزيل الفعلي (إلزامي)' : 'بيانات النزيل الفعلي (الضيف الآخر)'}
             </h3>
 
             <div>

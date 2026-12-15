@@ -328,6 +328,10 @@ export function toWebsiteRoom(apiRoom: any, hotelId: string): Room {
     numberOfBeds: Number(apiRoom.numberOfBeds || 1),
     numberOfBathrooms: Number(apiRoom.numberOfBathrooms || 1),
     numberOfRooms: Number(apiRoom.numberOfRooms || 1),
+    availableUnitsCount:
+      Number.isFinite(Number(apiRoom.availableUnitsCount)) && Number(apiRoom.availableUnitsCount) >= 1
+        ? Math.min(500, Math.floor(Number(apiRoom.availableUnitsCount)))
+        : 1,
     area: apiRoom.area || apiRoom.roomArea || apiRoom.space,
     images: apiRoom.images || (apiRoom.mainImageUrl ? [apiRoom.mainImageUrl] : []),
     mainImageUrl: apiRoom.mainImageUrl || '',

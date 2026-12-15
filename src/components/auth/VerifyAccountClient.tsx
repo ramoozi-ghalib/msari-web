@@ -13,12 +13,18 @@ import {
   LogOut,
   Info,
   Phone,
+  MessageCircle,
 } from 'lucide-react';
 import { useSession, signOut } from 'next-auth/react';
 import {
   requestEmailVerificationOtp,
   verifyEmailVerificationOtp,
 } from '@/actions/auth';
+import {
+  requestWhatsAppVerificationOtp,
+  saveTravelAgentDraft,
+  verifyWhatsAppVerificationOtp,
+} from '@/actions/travel-agents';
 import {
   COUNTRY_DIAL_CODES,
   composeE164Phone,
@@ -35,6 +41,8 @@ export interface VerifyAccountClientProps {
   redirectTo: string;
   locale: string;
   alreadyVerifiedOnServer?: boolean;
+  /** When `'agent'`, enforces mandatory WhatsApp OTP ONLY (no Email OTP fallback). */
+  verificationMode?: 'user' | 'agent';
 }
 
 const OTP_LENGTH = 6;
@@ -96,11 +104,13 @@ export default function VerifyAccountClient({
   redirectTo,
   locale,
   alreadyVerifiedOnServer = false,
+  verificationMode = 'user',
 }: VerifyAccountClientProps) {
   const isEn = locale === 'en';
+  const isAgentWhatsAppOnly = verificationMode === 'agent';
   const safeLocale = isEn ? 'en' : 'ar';
   const safeRedirect = getSafeRedirect(redirectTo);
-  const storageKey = `msari_otp_cooldown_${email.trim().toLowerCase()}`;
+  const storageKey = `msari_otp_cooldown_${isAgentWhatsAppOnly ? 'wa_' : ''}${email.trim().toLowerCase()}`;
 
   const { update, status: sessionStatus } = useSession();
 
@@ -134,7 +144,83 @@ export default function VerifyAccountClient({
     updateRef.current = update;
   }, [sessionStatus, update]);
 
-  const copy = isEn
+  const copy = isAgentWhatsAppOnly
+    ? isEn
+      ? {
+          brand: 'Msari',
+          home: 'Home',
+          title: 'Verify Your WhatsApp Number',
+          subtitle:
+            'Travel Agent registration requires verifying your WhatsApp number with a 6-digit code (Email OTP is not accepted for agents).',
+          emailLabel: 'WhatsApp code sent to',
+          pendingPhoneNote: 'Verified WhatsApp number:',
+          otpLabel: 'Enter the 6-digit WhatsApp code',
+          digitAria: (i: number) => `WhatsApp verification code digit ${i + 1} of ${OTP_LENGTH}`,
+          submitBtn: 'Verify WhatsApp & Continue',
+          verifyingBtn: 'Verifying...',
+          resendBtn: 'Resend WhatsApp code',
+          sendingBtn: 'Sending via WhatsApp...',
+          resendIn: (sec: number) => `Resend available in ${sec}s`,
+          codeSentInfo: (target: string) =>
+            `A 6-digit WhatsApp verification code has been sent to ${target}.`,
+          activeCodeInfo:
+            'A WhatsApp code was recently sent to your phone. Enter it below or wait for the timer to request a new one.',
+          incompleteError: 'Please enter all 6 digits of the WhatsApp code.',
+          genericSendError: 'Could not send WhatsApp verification code. Verify your number and try again.',
+          genericVerifyError: 'Invalid or expired WhatsApp code. Please try again.',
+          successTitle: 'WhatsApp verified successfully!',
+          successSubtitle: 'Taking you to the Travel Agent application form...',
+          syncingTitle: 'WhatsApp is already verified!',
+          syncingSubtitle: 'Redirecting you to complete your Travel Agent details...',
+          spamTip:
+            'Make sure your phone number has an active WhatsApp account and wait a few seconds for the message to arrive.',
+          switchAccount: 'Switch account / Sign out',
+          signingOut: 'Signing out...',
+          rights: `© ${new Date().getFullYear()} Msari Travel & Tourism.`,
+          secureFooter: 'Mandatory WhatsApp OTP verification',
+          visualBadge: 'Travel Agent Verification',
+          visualHeadline: 'One quick WhatsApp verification before completing your agent profile',
+          visualSubheadline:
+            'Confirming your WhatsApp number secures your agency account and lets our team review your application within 24 hours.',
+        }
+      : {
+          brand: 'مساري',
+          home: 'الرئيسية',
+          title: 'تأكيد رقم الواتساب',
+          subtitle:
+            'يتطلب تسجيل وكيل السفر تأكيد رقم الواتساب برمز مكوّن من 6 أرقام.',
+          emailLabel: 'تم إرسال رمز واتساب إلى',
+          pendingPhoneNote: 'رقم الواتساب الموثّق:',
+          otpLabel: 'أدخل رمز التحقق المكوّن من 6 أرقام المرسل على واتساب',
+          digitAria: (i: number) => `الرقم ${i + 1} من ${OTP_LENGTH} لرمز واتساب`,
+          submitBtn: 'تأكيد الواتساب والمتابعة',
+          verifyingBtn: 'جارٍ التحقق...',
+          resendBtn: 'إعادة إرسال رمز واتساب',
+          sendingBtn: 'جارٍ الإرسال عبر واتساب...',
+          resendIn: (sec: number) => `إعادة الإرسال خلال ${sec} ثانية`,
+          codeSentInfo: (target: string) =>
+            `تم إرسال رمز تحقق من 6 أرقام عبر واتساب إلى ${target}.`,
+          activeCodeInfo:
+            'تم إرسال رمز واتساب مؤخراً إلى رقمك. أدخله أدناه أو انتظر انتهاء العدّاد لطلب رمز جديد.',
+          incompleteError: 'يرجى إدخال رمز واتساب المكوّن من 6 أرقام بالكامل.',
+          genericSendError: 'تعذر إرسال رمز واتساب. تأكد من صحة الرقم وأعد المحاولة.',
+          genericVerifyError: 'رمز واتساب غير صحيح أو منتهي الصلاحية، يرجى المحاولة مجدداً.',
+          successTitle: 'تم تأكيد رقم الواتساب بنجاح!',
+          successSubtitle: 'جارٍ تجهيز حساب مكتب السفر ونقلك للصفحة الرئيسية...',
+          syncingTitle: 'رقم الواتساب موثّق بالفعل!',
+          syncingSubtitle: 'جارٍ نقلك للصفحة الرئيسية...',
+          spamTip:
+            'تأكد من أن الرقم المدخل يعمل على تطبيق واتساب، وانتظر بضع ثوانٍ لوصول رسالة الرمز.',
+          switchAccount: 'تغيير الحساب / تسجيل الخروج',
+          signingOut: 'جارٍ تسجيل الخروج...',
+          rights: `© ${new Date().getFullYear()} مساري لخدمات السفر والسياحة.`,
+          secureFooter: 'توثيق إلزامي وآمن عبر واتساب',
+          visualBadge: 'توثيق حساب وكيل السفر',
+          visualHeadline: 'خطوة سريعة لتأكيد واتساب قبل إرسال طلب الوكالة',
+          visualSubheadline:
+            'توثيق رقم الواتساب يحمي حساب الوكيل ويتيح لفريق مساري مراجعة طلبك واعتماده خلال 24 ساعة.',
+        }
+    : isEn
     ? {
         brand: 'Msari',
         home: 'Home',
@@ -252,6 +338,40 @@ export default function VerifyAccountClient({
 
     try {
       const phoneArg = phoneOverride ?? (activePhone || undefined);
+      if (isAgentWhatsAppOnly) {
+        if (!phoneArg) {
+          setStep('phone');
+          return false;
+        }
+        const res = await requestWhatsAppVerificationOtp(phoneArg, true);
+        if (res.success) {
+          const targetPhone = res.data.phoneNumber || phoneArg;
+          setActivePhone(targetPhone);
+          startCooldown(res.data.cooldownSec || DEFAULT_COOLDOWN_SEC);
+          setInfo(copy.codeSentInfo(targetPhone));
+          window.setTimeout(() => {
+            inputRefs.current[0]?.focus();
+          }, 50);
+          return true;
+        } else if (res.error.code === 'COOLDOWN') {
+          const retrySec =
+            typeof res.error.retryAfterSec === 'number' && res.error.retryAfterSec > 0
+              ? res.error.retryAfterSec
+              : DEFAULT_COOLDOWN_SEC;
+          startCooldown(retrySec);
+          setError('');
+          setInfo(copy.activeCodeInfo);
+          return true;
+        } else {
+          setInfo('');
+          setError(res.error.message || copy.genericSendError);
+          if (typeof res.error.retryAfterSec === 'number' && res.error.retryAfterSec > 0) {
+            startCooldown(res.error.retryAfterSec);
+          }
+          return false;
+        }
+      }
+
       const res = await requestEmailVerificationOtp(phoneArg);
       if (res.success) {
         const targetEmail = res.data.maskedEmail || maskEmailFallback(email);
@@ -297,6 +417,7 @@ export default function VerifyAccountClient({
     copy.codeSentInfo,
     copy.genericSendError,
     email,
+    isAgentWhatsAppOnly,
     startCooldown,
     verified,
   ]);
@@ -399,8 +520,22 @@ export default function VerifyAccountClient({
       setError('');
 
       try {
-        const res = await verifyEmailVerificationOtp(code, activePhone || undefined);
+        const res = isAgentWhatsAppOnly
+          ? await verifyWhatsAppVerificationOtp(code, activePhone)
+          : await verifyEmailVerificationOtp(code, activePhone || undefined);
         if (res.success || (!res.success && res.error.code === 'ALREADY_VERIFIED')) {
+          if (isAgentWhatsAppOnly) {
+            try {
+              const rawDraft = window.sessionStorage.getItem('msari_pending_agent_draft');
+              if (rawDraft) {
+                const parsedDraft = JSON.parse(rawDraft);
+                await saveTravelAgentDraft(parsedDraft);
+                window.sessionStorage.removeItem('msari_pending_agent_draft');
+              }
+            } catch {
+              // Non-fatal; user can complete verification from /account/agent
+            }
+          }
           await completeVerificationAndRedirect();
           return;
         }
@@ -418,6 +553,7 @@ export default function VerifyAccountClient({
       copy.genericVerifyError,
       copy.incompleteError,
       digits,
+      isAgentWhatsAppOnly,
       verified,
     ]
   );
@@ -576,8 +712,20 @@ export default function VerifyAccountClient({
         <div className="my-auto py-6 max-w-md w-full mx-auto">
           {/* Header Badge & Title */}
           <div className="mb-7">
-            <div className="w-14 h-14 rounded-2xl bg-[var(--brand-primary)]/10 border border-[var(--brand-primary)]/15 text-[var(--brand-primary)] flex items-center justify-center mb-5 shadow-sm">
-              {step === 'phone' ? <Phone size={26} /> : <Mail size={26} />}
+            <div
+              className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-5 shadow-sm border ${
+                isAgentWhatsAppOnly
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                  : 'bg-[var(--brand-primary)]/10 border-[var(--brand-primary)]/15 text-[var(--brand-primary)]'
+              }`}
+            >
+              {step === 'phone' ? (
+                <Phone size={26} />
+              ) : isAgentWhatsAppOnly ? (
+                <MessageCircle size={26} />
+              ) : (
+                <Mail size={26} />
+              )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight mb-2.5">
               {step === 'phone'
@@ -610,7 +758,11 @@ export default function VerifyAccountClient({
                   dir="ltr"
                   className="text-sm font-black text-neutral-900 break-all"
                 >
-                  {step === 'phone' ? email : maskedEmail || email}
+                  {step === 'phone'
+                    ? email
+                    : isAgentWhatsAppOnly
+                      ? activePhone || email
+                      : maskedEmail || email}
                 </span>
               </div>
               {activePhone && step === 'otp' && (

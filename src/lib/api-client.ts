@@ -10,6 +10,12 @@
 import 'server-only';
 
 import type { Hotel, Room, City, Amenity } from '@/types';
+import type {
+  TravelAgentConfig,
+  TravelAgentMe,
+  TravelAgentApplyResult,
+  AgentCommissionsSummary,
+} from '@/lib/travel-agents';
 import { normalizeAddress } from '@/lib/utils';
 import { applyPercentageDiscountUsd, buildWebsiteDiscount } from '@/lib/discounts';
 
@@ -21,6 +27,7 @@ export interface ApiResponse<T> {
     message: string;
     fieldErrors?: Record<string, string[]>;
     retryAfterSec?: number;
+    reapplyEligibleAt?: string;
   };
 }
 
@@ -43,8 +50,10 @@ export interface ApiBookingPreview {
   discountAmount?: number;
   discountSource?: 'hotel' | 'global' | null;
   soldOut: boolean;
-  activeOverlaps: number;
-  totalRooms: number;
+  activeOverlaps?: number;
+  totalRooms?: number;
+  availableUnitsCount?: number;
+  remainingUnits?: number;
 }
 
 export interface ApiBookingCreateResponse {
@@ -179,6 +188,7 @@ export interface ApiRoom {
   numberOfBeds: number;
   numberOfBathrooms: number;
   numberOfRooms: number;
+  availableUnitsCount?: number;
   price: number;
   priceUsd?: number;
   originalPriceUsd?: number;
@@ -282,6 +292,10 @@ export function mapApiRoomToRoom(api: any): Room {
     numberOfBeds: Number(api.numberOfBeds || 1),
     numberOfBathrooms: Number(api.numberOfBathrooms || 1),
     numberOfRooms: Number(api.numberOfRooms || 1),
+    availableUnitsCount:
+      Number.isFinite(Number(api.availableUnitsCount)) && Number(api.availableUnitsCount) >= 1
+        ? Math.min(500, Math.floor(Number(api.availableUnitsCount)))
+        : 1,
     area: api.area || api.roomArea || api.space || undefined,
     pricePerNight: rawFinalPrice,
     ...(hasDiscount
@@ -483,8 +497,11 @@ class ApiClient {
           `Request failed with status ${response.status}`;
 
         // Normalize duplicate-email variants so callers can branch on one code.
+        // Never collapse phone/document uniqueness errors into DUPLICATE_EMAIL.
         if (
           code !== 'DUPLICATE_EMAIL' &&
+          code !== 'phone-already-registered' &&
+          code !== 'document-already-registered' &&
           /already in use|EMAIL_EXISTS|DUPLICATE|P2002|email-already/i.test(
             `${code} ${message}`
           )
@@ -501,6 +518,10 @@ class ApiClient {
             retryAfterSec:
               typeof errData?.retryAfterSec === 'number'
                 ? errData.retryAfterSec
+                : undefined,
+            reapplyEligibleAt:
+              typeof errData?.reapplyEligibleAt === 'string'
+                ? errData.reapplyEligibleAt
                 : undefined,
           },
         };
@@ -538,6 +559,10 @@ class ApiClient {
 
   public patch<T>(path: string, body?: unknown, headers?: Record<string, string>, timeoutMs = 3500) {
     return this.request<T>('PATCH', path, body, headers, timeoutMs);
+  }
+
+  public put<T>(path: string, body?: unknown, headers?: Record<string, string>, timeoutMs = 3500) {
+    return this.request<T>('PUT', path, body, headers, timeoutMs);
   }
 
   // ─── Authentication API ─────────────────────────────────────────────────────
@@ -1002,6 +1027,228 @@ class ApiClient {
     }
     const res = await this.post<{ success: boolean; receiptUrl: string }>(`/bookings/${id}/payment`, { receiptUrl }, headers);
     return res;
+  }
+
+  // ─── Travel Agents & WhatsApp OTP API (Stage 3-E) ──────────────────────────
+
+  /** Public Feature Flag & safe onboarding config (`GET /v1/agents/config`). */
+  public async getTravelAgentsConfig(): Promise<ApiResponse<TravelAgentConfig>> {
+    return this.get<TravelAgentConfig>('/agents/config', undefined, 5000);
+  }
+
+  /** Throttled duplicate-phone preflight (`POST /v1/agents/check-phone`). */
+  public async checkAgentPhone(
+    phoneNumber: string,
+    authToken?: string,
+    clientIp?: string
+  ): Promise<ApiResponse<{ available: boolean }>> {
+    const headers: Record<string, string> = {};
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+    }
+    if (clientIp && clientIp.trim()) {
+      headers['x-msari-client-ip'] = clientIp.trim();
+    }
+    return this.post<{ available: boolean }>(
+      '/agents/check-phone',
+      { phoneNumber },
+      headers,
+      10000
+    );
+  }
+
+  /** Request 6-digit WhatsApp OTP (`POST /v1/auth/whatsapp-otp/request`). */
+  public async requestWhatsAppOtp(
+    authToken: string,
+    phoneNumber: string,
+    requireUnique = false
+  ): Promise<ApiResponse<{
+    ok: boolean;
+    phoneNumber: string;
+    expiresAtMs?: number;
+    cooldownSec?: number;
+  }>> {
+    return this.post(
+      '/auth/whatsapp-otp/request',
+      { phoneNumber, requireUnique },
+      { Authorization: `Bearer ${authToken}` },
+      25000
+    );
+  }
+
+  /** Verify 6-digit WhatsApp OTP (`POST /v1/auth/whatsapp-otp/verify`). */
+  public async verifyWhatsAppOtp(
+    authToken: string,
+    phoneNumber: string,
+    code: string
+  ): Promise<ApiResponse<{
+    ok: boolean;
+    verified: boolean;
+    phoneNumber?: string;
+  }>> {
+    return this.post(
+      '/auth/whatsapp-otp/verify',
+      { phoneNumber, code },
+      { Authorization: `Bearer ${authToken}` },
+      15000
+    );
+  }
+
+  /** Save initial Travel Agency signup draft after WhatsApp OTP (`POST /v1/agents/draft`). */
+  public async registerAgentDraft(
+    authToken: string,
+    payload: {
+      officeName: string;
+      fullName: string;
+      city: string;
+      address: string;
+      termsVersion?: string;
+    }
+  ): Promise<ApiResponse<{ ok: boolean; status: string; messageAr?: string }>> {
+    return this.post(
+      '/agents/draft',
+      payload,
+      { Authorization: `Bearer ${authToken}` },
+      15000
+    );
+  }
+
+  /** Update approved/suspended agent bank account payout profile (`PUT /v1/agent/payout-profile`). */
+  public async updateAgentPayoutProfile(
+    authToken: string,
+    payload: {
+      otpCode: string;
+      methodCode: string;
+      accountNumber: string;
+      beneficiaryName?: string;
+      methodLabelCustom?: string;
+    }
+  ): Promise<ApiResponse<{ ok: boolean; hasPayoutProfile: boolean; methodCode: string }>> {
+    return this.put(
+      '/agent/payout-profile',
+      payload,
+      { Authorization: `Bearer ${authToken}` },
+      15000
+    );
+  }
+
+  /** Submit Travel Agent onboarding application (`POST /v1/agents/apply`) as multipart/form-data. */
+  public async applyAsTravelAgent(
+    authToken: string,
+    fields: Record<string, string>,
+    document: { buffer: Buffer; contentType: string; fileName: string }
+  ): Promise<ApiResponse<TravelAgentApplyResult>> {
+    const url = `${this.getBaseUrl()}/agents/apply`;
+    const form = new FormData();
+
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined && value !== null) {
+        form.append(key, String(value));
+      }
+    }
+
+    const safeExt =
+      document.contentType === 'image/png'
+        ? 'png'
+        : document.contentType === 'image/webp'
+          ? 'webp'
+          : 'jpg';
+    const cleanName = (document.fileName || `agent_doc.${safeExt}`).replace(
+      /[^a-zA-Z0-9._-]/g,
+      '_'
+    );
+    const blob = new Blob([new Uint8Array(document.buffer)], {
+      type: document.contentType,
+    });
+    form.append(
+      'document',
+      blob,
+      cleanName.includes('.') ? cleanName : `${cleanName}.${safeExt}`
+    );
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: form,
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      const text = await response.text();
+      let data: any = {};
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = { detail: text };
+        }
+      }
+      if (!response.ok) {
+        const rfcCode =
+          typeof data?.type === 'string' ? data.type.split('/').pop() : undefined;
+        return {
+          success: false,
+          error: {
+            code: data?.error?.code || rfcCode || `HTTP_${response.status}`,
+            message:
+              data?.error?.message ||
+              data?.detail ||
+              data?.title ||
+              `Request failed with status ${response.status}`,
+            reapplyEligibleAt:
+              typeof data?.reapplyEligibleAt === 'string'
+                ? data.reapplyEligibleAt
+                : undefined,
+          },
+        };
+      }
+      return { success: true, data: data as TravelAgentApplyResult };
+    } catch (error: any) {
+      clearTimeout(timeoutId);
+      const isAbort = error?.name === 'AbortError';
+      return {
+        success: false,
+        error: {
+          code: isAbort ? 'TIMEOUT_ERROR' : 'NETWORK_ERROR',
+          message: isAbort
+            ? 'انتهت مهلة إرسال الطلب. حاول مجدداً.'
+            : error?.message || 'حدث خطأ في الاتصال بالخادم.',
+        },
+      };
+    }
+  }
+
+  /** Safe Travel Agent status for the signed-in user (`GET /v1/agents/me`). */
+  public async getMyAgentStatus(
+    authToken: string
+  ): Promise<ApiResponse<TravelAgentMe>> {
+    return this.get<TravelAgentMe>(
+      '/agents/me',
+      { Authorization: `Bearer ${authToken}` },
+      10000
+    );
+  }
+
+  /** Read-only Travel Agent commissions & payouts (`GET /v1/agent/commissions`). */
+  public async getMyAgentCommissions(
+    authToken: string,
+    params?: { currency?: string; status?: string; month?: string }
+  ): Promise<ApiResponse<AgentCommissionsSummary>> {
+    const query = new URLSearchParams();
+    if (params?.currency) query.set('currency', params.currency);
+    if (params?.status) query.set('status', params.status);
+    if (params?.month) query.set('month', params.month);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return this.get<AgentCommissionsSummary>(
+      `/agent/commissions${suffix}`,
+      { Authorization: `Bearer ${authToken}` },
+      15000
+    );
   }
 }
 

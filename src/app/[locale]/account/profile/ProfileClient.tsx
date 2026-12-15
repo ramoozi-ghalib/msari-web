@@ -3,16 +3,28 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { User, Mail, Phone, LogOut, BookOpen, Heart, Hotel, ChevronLeft } from 'lucide-react';
+import { User, Mail, Phone, LogOut, BookOpen, Heart, Hotel, ChevronLeft, Briefcase } from 'lucide-react';
 import { signOut } from 'next-auth/react';
 import type { AuthenticatedUser } from '@/lib/session';
+import {
+  canViewAgentCommissionsStatus,
+  getAgentTierLabel,
+  type TravelAgentMe,
+} from '@/lib/travel-agents';
 
 interface ProfileClientProps {
   user: AuthenticatedUser;
   locale: string;
+  agentMe?: TravelAgentMe | null;
+  agentSignupEnabled?: boolean;
 }
 
-export default function ProfileClient({ user, locale }: ProfileClientProps) {
+export default function ProfileClient({
+  user,
+  locale,
+  agentMe = null,
+  agentSignupEnabled = false,
+}: ProfileClientProps) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [imageError, setImageError] = useState(false);
 
@@ -34,9 +46,22 @@ export default function ProfileClient({ user, locale }: ProfileClientProps) {
     .slice(0, 2)
     .toUpperCase() || 'U';
 
+  const isTravelAgent = Boolean(agentMe?.isAgent);
+  const canViewCommissions = isTravelAgent && canViewAgentCommissionsStatus(agentMe?.status);
+
   const navItems = [
     { icon: User, label: 'الملف الشخصي', href: `/${locale}/account/profile`, active: true },
     { icon: BookOpen, label: 'حجوزاتي', href: `/${locale}/account/bookings`, active: false },
+    ...(isTravelAgent
+      ? [
+          {
+            icon: Briefcase,
+            label: canViewCommissions ? 'حجوزاتي وعمولاتي' : 'حساب وكيل السفر',
+            href: `/${locale}/account/agent`,
+            active: false,
+          },
+        ]
+      : []),
     { icon: Heart, label: 'المفضلة', href: `/${locale}/favorites`, active: false },
   ];
 
@@ -133,7 +158,52 @@ export default function ProfileClient({ user, locale }: ProfileClientProps) {
 
           {/* ═══ MAIN CONTENT AREA (Visible on both Mobile and Desktop) ═══ */}
           <div className="w-full lg:col-span-2 space-y-6">
-            
+            {/* Travel Agent Status Banner (ONLY shown for Travel Agent accounts — hidden for regular users) */}
+            {isTravelAgent && agentMe && (
+              <Link
+                href={`/${locale}/account/agent`}
+                className="flex items-center justify-between gap-4 p-5 rounded-2xl bg-white border border-[#1D065C]/25 shadow-sm hover:border-[#1D065C]/50 hover:shadow-md transition-all group"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-[#1D065C]/10 text-[#1D065C] flex items-center justify-center shrink-0">
+                    <Briefcase size={22} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-black text-sm sm:text-base text-neutral-900">
+                        {canViewCommissions ? 'حجوزاتي وعمولاتي' : 'حساب وكيل السفر'}
+                      </span>
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                          agentMe.status === 'approved'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : agentMe.status === 'pending_review'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-red-50 text-red-700'
+                        }`}
+                      >
+                        {agentMe.status === 'approved'
+                          ? 'معتمد'
+                          : agentMe.status === 'pending_review'
+                            ? 'قيد المراجعة'
+                            : agentMe.status === 'rejected'
+                              ? 'مرفوض'
+                              : 'موقوف'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-500 truncate mt-0.5">
+                      {getAgentTierLabel(agentMe.agentTier, locale)}
+                      {agentMe.officeName ? ` • ${agentMe.officeName}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <ChevronLeft
+                  size={18}
+                  className="text-neutral-400 group-hover:text-[#1D065C] group-hover:-translate-x-0.5 transition-all shrink-0"
+                />
+              </Link>
+            )}
+
             {/* 1. Personal Information Card (الاسم، البريد، الهاتف فقط وبدون شارة حساب موثق) */}
             <div className="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-neutral-100">
               <div className="mb-5 pb-4 border-b border-neutral-100">
@@ -213,6 +283,29 @@ export default function ProfileClient({ user, locale }: ProfileClientProps) {
                   </div>
                   <ChevronLeft size={16} className="text-neutral-400 group-hover:text-[#1D065C] group-hover:-translate-x-0.5 transition-all shrink-0" />
                 </Link>
+
+                {/* PM-02: Mid-signup abandonment recovery & upgrade path when Travel Agents feature is ON (zero commission mention) */}
+                {agentSignupEnabled && !isTravelAgent && (
+                  <Link
+                    href={`/${locale}/account/agent`}
+                    className="sm:col-span-2 flex items-center justify-between p-4 rounded-xl border border-[#1D065C]/20 hover:border-[#1D065C]/45 hover:bg-[#1D065C]/5 transition-all group bg-[#F8F9FC]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#1D065C]/10 text-[#1D065C] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                        <Briefcase size={19} />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="font-bold text-sm text-neutral-900 block group-hover:text-[#1D065C] truncate">
+                          التقديم أو استكمال طلب وكيل سفر
+                        </span>
+                        <span className="text-[11px] text-neutral-500 font-medium truncate block">
+                          (مكتب سفريات / مستقل فرد)
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronLeft size={16} className="text-neutral-400 group-hover:text-[#1D065C] group-hover:-translate-x-0.5 transition-all shrink-0" />
+                  </Link>
+                )}
               </div>
             </div>
 

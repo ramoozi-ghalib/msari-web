@@ -105,6 +105,7 @@ interface BookingPageProps {
     email?: string;
     phone?: string;
   };
+  isApprovedTravelAgent?: boolean;
 }
 
 export default function BookingPage({
@@ -117,6 +118,7 @@ export default function BookingPage({
   nights,
   bankAccounts = [],
   initialUser,
+  isApprovedTravelAgent = false,
 }: BookingPageProps) {
   const locale = useLocale() || 'ar';
   const [step, setStep] = useState<Step>('review');
@@ -128,7 +130,7 @@ export default function BookingPage({
           name: initialUser.name || '',
           email: initialUser.email || '',
           phone: initialUser.phone || '',
-          isForAnotherGuest: false,
+          isForAnotherGuest: isApprovedTravelAgent,
           anotherGuestName: '',
           anotherGuestPhone: '',
           requests: '',
@@ -211,9 +213,15 @@ export default function BookingPage({
         guests,
         paymentMethod: paymentData.paymentMethod,
         selectedCurrencyCode: paymentData.selectedCurrencyCode || 'USD',
-        isForAnotherGuest: guestData.isForAnotherGuest || false,
-        anotherGuestName: guestData.isForAnotherGuest ? guestData.anotherGuestName || '' : undefined,
-        anotherGuestPhone: guestData.isForAnotherGuest ? guestData.anotherGuestPhone || '' : undefined,
+        isForAnotherGuest: isApprovedTravelAgent || guestData.isForAnotherGuest || false,
+        anotherGuestName:
+          isApprovedTravelAgent || guestData.isForAnotherGuest
+            ? guestData.anotherGuestName || ''
+            : undefined,
+        anotherGuestPhone:
+          isApprovedTravelAgent || guestData.isForAnotherGuest
+            ? guestData.anotherGuestPhone || ''
+            : undefined,
         senderName: paymentData.senderName,
         senderNumber: paymentData.senderNumber,
         transferAmount: paymentData.transferAmount,
@@ -364,8 +372,12 @@ export default function BookingPage({
             {step === 'details' && (
               <GuestDetailsStep
                 defaultValues={guestData || undefined}
+                forceAnotherGuest={isApprovedTravelAgent}
                 onNext={(data) => {
-                  setGuestData(data);
+                  setGuestData({
+                    ...data,
+                    isForAnotherGuest: isApprovedTravelAgent || data.isForAnotherGuest,
+                  });
                   setStep('payment');
                 }}
               />
@@ -379,6 +391,7 @@ export default function BookingPage({
                 error={bookingError}
                 bankAccounts={bankAccounts}
                 expectedTotalUsd={pricePreview?.finalTotal}
+                hideWhatsAppPayment={isApprovedTravelAgent}
               />
             )}
           </div>

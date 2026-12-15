@@ -39,6 +39,8 @@ interface PaymentStepProps {
   error?: string | null;
   bankAccounts?: BankAccount[];
   expectedTotalUsd?: number;
+  /** When true (approved Travel Agent), only bank transfer & cash on arrival are shown. */
+  hideWhatsAppPayment?: boolean;
 }
 
 const CURRENCY_LABELS: Record<string, { name: string; flag: string }> = {
@@ -57,6 +59,7 @@ export default function PaymentStep({
   error,
   bankAccounts = [],
   expectedTotalUsd,
+  hideWhatsAppPayment = false,
 }: PaymentStepProps) {
   // Payment selection: bank ID string, or 'cash', or 'whatsapp'
   const firstBank = bankAccounts.length > 0 ? bankAccounts[0] : null;
@@ -633,49 +636,51 @@ export default function PaymentStep({
           </div>
         </button>
 
-        {/* WhatsApp Option */}
-        <button
-          type="button"
-          onClick={() => setSelectedMethod('whatsapp')}
-          className={`w-full flex items-center gap-4 p-4 sm:p-5 rounded-2xl border-2 text-start transition-all cursor-pointer ${
-            selectedMethod === 'whatsapp'
-              ? 'border-[#23096e] bg-[#23096e]/5 shadow-sm'
-              : 'border-neutral-200 hover:border-neutral-300 bg-white'
-          }`}
-        >
-          <div
-            className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${
-              selectedMethod === 'whatsapp' ? 'text-white' : 'text-green-500 bg-green-50'
-            }`}
-            style={
+        {/* WhatsApp Option (hidden for Travel Agent bookings — transfer & cash only) */}
+        {!hideWhatsAppPayment && (
+          <button
+            type="button"
+            onClick={() => setSelectedMethod('whatsapp')}
+            className={`w-full flex items-center gap-4 p-4 sm:p-5 rounded-2xl border-2 text-start transition-all cursor-pointer ${
               selectedMethod === 'whatsapp'
-                ? { background: 'linear-gradient(135deg,#23096e,#3A1C8F)' }
-                : {}
-            }
-          >
-            <MessageCircle size={22} />
-          </div>
-          <div className="flex-1">
-            <p className="font-black text-neutral-900 text-sm sm:text-base">
-              طلب حجز وتنسيق عبر واتساب
-            </p>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              نستلم طلبك وسيتواصل معك فريق خدمة العملاء فوراً لترتيب طريقة الدفع والتأكيد.
-            </p>
-          </div>
-          <div
-            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-              selectedMethod === 'whatsapp' ? 'border-[#23096e]' : 'border-neutral-300'
+                ? 'border-[#23096e] bg-[#23096e]/5 shadow-sm'
+                : 'border-neutral-200 hover:border-neutral-300 bg-white'
             }`}
           >
-            {selectedMethod === 'whatsapp' && (
-              <div
-                className="w-2.5 h-2.5 rounded-full"
-                style={{ background: '#23096e' }}
-              />
-            )}
-          </div>
-        </button>
+            <div
+              className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${
+                selectedMethod === 'whatsapp' ? 'text-white' : 'text-green-500 bg-green-50'
+              }`}
+              style={
+                selectedMethod === 'whatsapp'
+                  ? { background: 'linear-gradient(135deg,#23096e,#3A1C8F)' }
+                  : {}
+              }
+            >
+              <MessageCircle size={22} />
+            </div>
+            <div className="flex-1">
+              <p className="font-black text-neutral-900 text-sm sm:text-base">
+                طلب حجز وتنسيق عبر واتساب
+              </p>
+              <p className="text-xs text-neutral-400 mt-0.5">
+                نستلم طلبك وسيتواصل معك فريق خدمة العملاء فوراً لترتيب طريقة الدفع والتأكيد.
+              </p>
+            </div>
+            <div
+              className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                selectedMethod === 'whatsapp' ? 'border-[#23096e]' : 'border-neutral-300'
+              }`}
+            >
+              {selectedMethod === 'whatsapp' && (
+                <div
+                  className="w-2.5 h-2.5 rounded-full"
+                  style={{ background: '#23096e' }}
+                />
+              )}
+            </div>
+          </button>
+        )}
       </div>
 
       <div className="flex items-center gap-3 p-4 rounded-xl bg-amber-50 border border-amber-200/60 mb-6">

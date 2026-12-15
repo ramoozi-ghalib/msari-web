@@ -121,8 +121,9 @@ export const adminActionLimiter = makeLimiter('1 h', 200, 'action:admin');
 // ─── 4. تحديد رفع الملفات (per userId) ──────────────────────────────────────
 // الحد: 30 رفع/ساعة — أقل من العمليات العامة لأن الرفع أكثر تكلفةً
 // ─── 4. Booking creation (per caller identity) ───────────────────────────────
-// الحد: 10 حجوزات/ساعة — يمنع إغراق نظام الحجز وإشعارات الإدارة
+// الحد: 10 حجوزات/ساعة للمستخدم العادي و 60 حجز/ساعة لوكيل السفر المعتمد
 export const bookingLimiter = makeLimiter('1 h', 10, 'booking:create');
+export const agentBookingLimiter = makeLimiter('1 h', 60, 'booking:create:agent');
 
 // ─── 5. تحديد طلبات الـ API العامة (per IP) ──────────────────────────────────
 // [FIX H-4] الحد: 60 طلب/دقيقة — يتيح الاستخدام الطبيعي ويوقف الاستنزاف الآلي
@@ -130,6 +131,11 @@ export const bookingLimiter = makeLimiter('1 h', 10, 'booking:create');
 export const publicApiLimiter = makeLimiter('1 m', 60, 'api:public');
 
 export const partnerRequestLimiter = makeLimiter('1 h', 5, 'partner:request');
+
+// ─── 6. Travel Agent onboarding & WhatsApp OTP Server Action limiters (CRIT-07) ─
+export const agentSignupLimiter = makeLimiter('15 m', 10, 'agent:signup');
+export const agentOtpLimiter = makeLimiter('10 m', 10, 'agent:otp');
+export const agentApplyLimiter = makeLimiter('1 h', 5, 'agent:apply');
 
 
 
@@ -143,14 +149,20 @@ export const RATE_LIMIT_RESPONSE = {
 };
 
 // ─── دالة مساعدة لاستخراج IP من الطلب ──────────────────────────────────────
-// تعمل مع: Cloudflare, Hostinger/Nginx, localhost
-// يفضّل الرؤوس التي يضبطها الوكيل الموثوق أو آخر hop في X-Forwarded-For لمنع التزوير
+// CRIT-R2-03: Never trust spoofable `cf-connecting-ip` unless explicitly deployed
+// behind Cloudflare (`TRUST_CLOUDFLARE_PROXY=true`). On Vercel/Hostinger, prefer
+// edge-set `x-vercel-forwarded-for`, then rightmost proxy-appended `x-forwarded-for`.
 export function getClientIp(headersList: Headers): string {
-  const cfIp = headersList.get('cf-connecting-ip')?.trim();
-  if (cfIp) return cfIp;
+  if (process.env.TRUST_CLOUDFLARE_PROXY === 'true') {
+    const cfIp = headersList.get('cf-connecting-ip')?.trim();
+    if (cfIp) return cfIp;
+  }
 
-  const realIp = headersList.get('x-real-ip')?.trim();
-  if (realIp) return realIp;
+  const vercelFwd = headersList.get('x-vercel-forwarded-for')?.trim();
+  if (vercelFwd) {
+    const hops = vercelFwd.split(',').map((s) => s.trim()).filter(Boolean);
+    if (hops.length > 0) return hops[hops.length - 1];
+  }
 
   const forwarded = headersList.get('x-forwarded-for');
   if (forwarded) {
@@ -159,6 +171,9 @@ export function getClientIp(headersList: Headers): string {
       return hops[hops.length - 1];
     }
   }
+
+  const realIp = headersList.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
 
   return '127.0.0.1';
 }

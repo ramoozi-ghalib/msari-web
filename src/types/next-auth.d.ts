@@ -21,6 +21,9 @@ declare module 'next-auth' {
     phone?: string;
     isVerified?: boolean;
     pendingPhone?: string;
+    accountType?: string | null;
+    agentTier?: string | null;
+    agentStatus?: string | null;
   }
 
   /**
@@ -39,6 +42,9 @@ declare module 'next-auth' {
       isVerified: boolean;
       image?: string | null;
       role: UserRole;
+      accountType?: string | null;
+      agentTier?: string | null;
+      agentStatus?: string | null;
     };
   }
 }

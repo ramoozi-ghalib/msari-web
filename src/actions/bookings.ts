@@ -16,8 +16,9 @@ import { auth, getServerAuthTokens } from '@/auth';
 import { apiClient, generateSlugFromHotel, type ApiResponse } from '@/lib/api-client';
 import { SERVER_ERROR_RESPONSE } from '@/lib/action-guard';
 import { clampLimit } from '@/lib/action-utils';
-import { bookingLimiter, RATE_LIMIT_RESPONSE } from '@/lib/rate-limiter';
+import { agentBookingLimiter, bookingLimiter, RATE_LIMIT_RESPONSE } from '@/lib/rate-limiter';
 import { RECEIPT_MAX_BASE64_CHARS, validateReceiptDataUrl } from '@/lib/receipt-validation';
+import { mapAgentBookingApiError } from '@/lib/travel-agents';
 
 // Feature flag for API-first booking migration
 // Defaults to true (API-first). Set to 'false' to disable.
@@ -207,10 +208,13 @@ export async function createBooking(rawData: unknown, idempotencyKey?: string) {
 
   const input = parsed.data;
 
-  // [F4 CLOSURE] Booking-creation rate limit — 10/hour per caller identity.
-  // Guests are keyed by their (validated) email; logged-in users by uid.
+  // [F4 CLOSURE] Booking-creation rate limit — 10/hour regular users, 60/hour approved Travel Agents.
+  const isApprovedAgentCaller =
+    callerUser?.accountType === 'travel_agent' && callerUser?.agentStatus === 'approved';
   const limiterKey = (callerUser?.id || input.guestEmail).toLowerCase();
-  const bookingAllowed = await bookingLimiter.limit(limiterKey);
+  const bookingAllowed = await (isApprovedAgentCaller ? agentBookingLimiter : bookingLimiter).limit(
+    limiterKey
+  );
   if (!bookingAllowed.success) {
     await releaseLockSafely();
     logger('warn', 'Booking creation rate limit exceeded', { key: limiterKey.slice(0, 3) + '***' });
@@ -221,8 +225,22 @@ export async function createBooking(rawData: unknown, idempotencyKey?: string) {
   const checkOut = new Date(input.checkOut);
   const now = new Date();
 
+  // PM-08 + MED-R2-07: Allow same-day check-in in Asia/Aden (UTC+3) and handle Aden-midnight ISO inputs.
+  const adenNow = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  const adenTodayStartUtcMs = Date.UTC(
+    adenNow.getUTCFullYear(),
+    adenNow.getUTCMonth(),
+    adenNow.getUTCDate()
+  );
+  const checkInAden = new Date(checkIn.getTime() + 3 * 60 * 60 * 1000);
+  const checkInUtcDayMs = Date.UTC(
+    checkInAden.getUTCFullYear(),
+    checkInAden.getUTCMonth(),
+    checkInAden.getUTCDate()
+  );
+
   // Basic sanity validation
-  if (checkIn <= now || checkOut <= checkIn) {
+  if (checkInUtcDayMs < adenTodayStartUtcMs || checkOut <= checkIn) {
     await releaseLockSafely();
     return { success: false as const, error: { code: 'VALIDATION_ERROR' as const, message: 'تأكد من صحة تواريخ الحجز' } };
   }
@@ -303,11 +321,23 @@ export async function createBooking(rawData: unknown, idempotencyKey?: string) {
               success: false as const,
               error: {
                 code: 'VERIFICATION_REQUIRED' as const,
-                message: 'يرجى تفعيل حسابك أولاً عبر رمز التحقق المرسل لبريدك الإلكتروني لإتمام الحجز.',
+                message: 'يرجى تفعيل حسابك أولاً عبر رمز التحقق لإتمام الحجز.',
               },
             };
           }
-          return { success: false as const, error: { code: 'API_ERROR', message: apiRes.error?.message || 'Booking creation failed via API' } };
+          const rawCode = apiRes.error?.code || 'API_ERROR';
+          const mappedMsg = mapAgentBookingApiError(
+            rawCode,
+            apiRes.error?.message || 'Booking creation failed via API',
+            'ar'
+          );
+          return {
+            success: false as const,
+            error: {
+              code: rawCode,
+              message: mappedMsg,
+            },
+          };
         }
 
         // Upload bank transfer receipt to POST /v1/bookings/:id/payment immediately after creation
@@ -439,6 +469,22 @@ export async function previewBookingPrice(rawData: unknown) {
             success: false as const,
             code: 'VERIFICATION_REQUIRED' as const,
             error: 'يرجى تفعيل حسابك أولاً عبر رمز التحقق لإتمام الحجز.',
+          };
+        }
+        const previewErrCode = apiRes.error?.code || '';
+        if (
+          previewErrCode === 'agent-pending-review' ||
+          previewErrCode === 'agent-rejected' ||
+          previewErrCode === 'agent-suspended'
+        ) {
+          return {
+            success: false as const,
+            code: previewErrCode,
+            error: mapAgentBookingApiError(
+              previewErrCode,
+              apiRes.error?.message || 'الحجز غير متاح حالياً لحساب الوكيل.',
+              'ar'
+            ),
           };
         }
         // Production tripwire (no tokens, no PII): records the exact backend

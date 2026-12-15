@@ -13,8 +13,13 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import BookingPage from './BookingPage';
 import { getHotelBySlug } from '@/actions/hotels';
+import { getMyTravelAgentStatus } from '@/actions/travel-agents';
 import { auth } from '@/auth';
 import { db } from '@/lib/firebase-admin';
+import {
+  getBlockedAgentBookingCopy,
+  isBookingBlockedAgentStatus,
+} from '@/lib/travel-agents';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
@@ -24,6 +29,14 @@ export const metadata: Metadata = {
 
 function isValidDateString(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+// MED-R2-07: Compute today's lower bound in Asia/Aden (UTC+3) matching actions/bookings.ts & backend.
+function getAdenTodayStartUtc(): Date {
+  const adenNow = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  return new Date(
+    Date.UTC(adenNow.getUTCFullYear(), adenNow.getUTCMonth(), adenNow.getUTCDate())
+  );
 }
 
 function buildBackUrl(input: {
@@ -124,6 +137,87 @@ export default async function Page(props: {
     redirect(`/${locale}/verify-account?redirect=${encodeURIComponent(currentPath)}`);
   }
 
+  // ── Travel Agent Booking Gate (Pending / Rejected / Suspended blocked cleanly — NEVER shows login dialog) ──
+  let isApprovedTravelAgent = false;
+  let blockedAgentStatus: string | null = null;
+  let blockedAgentReason: string | null = null;
+  let blockedAgentEligibleAt: string | null = null;
+
+  try {
+    const agentRes = await getMyTravelAgentStatus();
+    if (agentRes.success && agentRes.data?.isAgent) {
+      const st = agentRes.data.status;
+      if (st === 'approved') {
+        isApprovedTravelAgent = true;
+      } else if (isBookingBlockedAgentStatus(st)) {
+        blockedAgentStatus = st;
+        blockedAgentReason = agentRes.data.rejectionReason || null;
+        blockedAgentEligibleAt = agentRes.data.reapplyEligibleAt || null;
+      }
+    } else if (session.user.id) {
+      const agentSnap = await db.collection('travel_agents').doc(session.user.id).get();
+      if (agentSnap.exists) {
+        const d = agentSnap.data() || {};
+        const st = typeof d.status === 'string' ? d.status : null;
+        if (st === 'approved') {
+          isApprovedTravelAgent = true;
+        } else if (isBookingBlockedAgentStatus(st)) {
+          blockedAgentStatus = st;
+          blockedAgentReason = typeof d.rejectionReason === 'string' ? d.rejectionReason : null;
+          blockedAgentEligibleAt =
+            d.reapplyEligibleAt && typeof d.reapplyEligibleAt.toDate === 'function'
+              ? d.reapplyEligibleAt.toDate().toISOString()
+              : null;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[booking/page] Travel agent status check warning:', err);
+  }
+
+  if (blockedAgentStatus) {
+    const copy = getBlockedAgentBookingCopy(blockedAgentStatus, locale, {
+      rejectionReason: blockedAgentReason,
+      reapplyEligibleAt: blockedAgentEligibleAt,
+    });
+    const isWarning = blockedAgentStatus === 'pending_review';
+
+    return (
+      <div className="min-h-screen bg-[#f8f8fa] flex items-center justify-center px-4 py-24">
+        <div className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl border border-neutral-100/80 text-center">
+          <div
+            className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black mb-4 ${
+              isWarning
+                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                : 'bg-red-50 text-red-700 border border-red-200'
+            }`}
+          >
+            {copy.badge}
+          </div>
+          <h2 className="text-xl font-black text-neutral-900 mb-3">{copy.title}</h2>
+          <p className="text-neutral-600 text-sm mb-8 leading-7 font-medium">
+            {copy.message}
+          </p>
+          <div className="flex flex-col gap-3">
+            <Link
+              href={`/${locale}/account/agent`}
+              className="w-full text-white font-black text-sm py-3.5 rounded-xl transition-all duration-200 shadow-md hover:opacity-90 text-center flex items-center justify-center"
+              style={{ background: 'linear-gradient(135deg,#23096e,#3A1C8F)' }}
+            >
+              {locale === 'en' ? 'View Travel Agent Account' : 'مراجعة حالة حساب الوكيل'}
+            </Link>
+            <Link
+              href={`/${locale}/hotels`}
+              className="w-full bg-white text-neutral-700 font-bold text-sm py-3.5 rounded-xl border border-neutral-200 transition-all hover:bg-neutral-50 text-center flex items-center justify-center"
+            >
+              {locale === 'en' ? 'Continue Browsing Hotels' : 'متابعة تصفح الفنادق'}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!hotelSlug || !checkIn || !checkOut || !Number.isFinite(guests) || guests < 1) {
     redirect(
       buildBackUrl({
@@ -154,10 +248,14 @@ export default async function Page(props: {
 
   const checkInDate = new Date(`${checkIn}T12:00:00.000Z`);
   const checkOutDate = new Date(`${checkOut}T12:00:00.000Z`);
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
+  const adenTodayStartUtc = getAdenTodayStartUtc();
 
-  if (Number.isNaN(checkInDate.getTime()) || Number.isNaN(checkOutDate.getTime()) || checkOutDate <= checkInDate || checkInDate < now) {
+  if (
+    Number.isNaN(checkInDate.getTime()) ||
+    Number.isNaN(checkOutDate.getTime()) ||
+    checkOutDate <= checkInDate ||
+    checkInDate < adenTodayStartUtc
+  ) {
     redirect(
       buildBackUrl({
         hotelSlug,
@@ -254,6 +352,7 @@ export default async function Page(props: {
       nights={nights}
       bankAccounts={bankAccounts}
       initialUser={initialUserData}
+      isApprovedTravelAgent={isApprovedTravelAgent}
     />
   );
 }

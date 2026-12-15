@@ -112,6 +112,21 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
             // Firestore `admins` registry — never from the email address.
             // Fail-closed: any resolution error yields 'CUSTOMER'.
             const role = await resolveUserRole(apiRes.data.id);
+            let accountType: string | null = null;
+            let agentTier: string | null = null;
+            let agentStatus: string | null = null;
+            if (apiRes.data.token) {
+              try {
+                const agRes = await apiClient.getMyAgentStatus(apiRes.data.token);
+                if (agRes.success && agRes.data?.isAgent) {
+                  accountType = 'travel_agent';
+                  agentTier = agRes.data.agentTier || null;
+                  agentStatus = agRes.data.status || null;
+                }
+              } catch {
+                // Non-fatal: defaults to regular user until refreshed
+              }
+            }
             return {
               id: apiRes.data.id,
               email: apiRes.data.email,
@@ -123,6 +138,9 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
               image: apiRes.data.image || '',
               isVerified: apiRes.data.isVerified,
               pendingPhone: apiRes.data.pendingPhone || '',
+              accountType,
+              agentTier,
+              agentStatus,
             };
           }
           await bcrypt.compare(password, DUMMY_HASH);
@@ -151,6 +169,22 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
             return false;
           }
           const role = await resolveUserRole(apiRes.data.id);
+          // CRIT-07: Also resolve Travel Agent status during Google Sign-In so JWT never desyncs.
+          let accountType: string | null = null;
+          let agentTier: string | null = null;
+          let agentStatus: string | null = null;
+          if (apiRes.data.token) {
+            try {
+              const agRes = await apiClient.getMyAgentStatus(apiRes.data.token);
+              if (agRes.success && agRes.data?.isAgent) {
+                accountType = 'travel_agent';
+                agentTier = agRes.data.agentTier || null;
+                agentStatus = agRes.data.status || null;
+              }
+            } catch {
+              // Non-fatal
+            }
+          }
           user.id = apiRes.data.id;
           user.email = apiRes.data.email;
           user.name = apiRes.data.name || user.name || '';
@@ -161,6 +195,9 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
           user.token = apiRes.data.token;
           user.refreshToken = apiRes.data.refreshToken || '';
           user.role = role;
+          user.accountType = accountType;
+          user.agentTier = agentTier;
+          user.agentStatus = agentStatus;
           return true;
         } catch (error) {
           console.error('[auth] Google sign-in exchange error:', error);
@@ -179,6 +216,21 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
           const apiRes = await apiClient.loginWithGoogle(account.id_token);
           if (apiRes.success && apiRes.data) {
             const role = await resolveUserRole(apiRes.data.id);
+            let accountType: string | null = null;
+            let agentTier: string | null = null;
+            let agentStatus: string | null = null;
+            if (apiRes.data.token) {
+              try {
+                const agRes = await apiClient.getMyAgentStatus(apiRes.data.token);
+                if (agRes.success && agRes.data?.isAgent) {
+                  accountType = 'travel_agent';
+                  agentTier = agRes.data.agentTier || null;
+                  agentStatus = agRes.data.status || null;
+                }
+              } catch {
+                // Non-fatal
+              }
+            }
             token.id = apiRes.data.id;
             token.role = role;
             token.name = apiRes.data.name || user?.name || '';
@@ -190,6 +242,11 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
             token.image = apiRes.data.image || user?.image || '';
             token.isVerified = apiRes.data.isVerified;
             token.pendingPhone = apiRes.data.pendingPhone || '';
+            token.accountType = accountType;
+            token.agentTier = agentTier;
+            token.agentStatus = agentStatus;
+            token.agentSyncedAt = Date.now();
+            token.firebaseTokenRefreshedAt = Date.now();
             return token;
           }
         } catch (error) {
@@ -209,37 +266,80 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
         token.image = user.image;
         token.isVerified = user.isVerified ?? true;
         token.pendingPhone = user.pendingPhone || '';
+        token.accountType = user.accountType ?? null;
+        token.agentTier = user.agentTier ?? null;
+        token.agentStatus = user.agentStatus ?? null;
+        token.agentSyncedAt = Date.now();
+        token.firebaseTokenRefreshedAt = Date.now();
       }
 
-      // Server-verified session refresh (e.g. after Email OTP verification).
-      // NEVER trust raw `session.isVerified` from the client — always re-verify
-      // against the backend using a refreshed Firebase ID token.
-      if (trigger === 'update') {
+      // PM-07: Periodically refresh Firebase ID token (>45m) and Travel Agent status (>10m)
+      // in addition to explicit trigger === 'update' so approvals/suspensions propagate quickly
+      // instead of staying stale for 24h.
+      const nowMs = Date.now();
+      const tokenAgeMs = nowMs - (Number(token.firebaseTokenRefreshedAt) || 0);
+      const agentSyncAgeMs = nowMs - (Number(token.agentSyncedAt) || 0);
+      const needsPeriodicTokenRefresh = Boolean(token.refreshToken) && tokenAgeMs > 45 * 60 * 1000;
+      const needsPeriodicAgentSync = Boolean(token.firebaseToken) && agentSyncAgeMs > 10 * 60 * 1000;
+
+      if (trigger === 'update' || needsPeriodicTokenRefresh || needsPeriodicAgentSync) {
         try {
-          if (token.refreshToken) {
+          if (token.refreshToken && (trigger === 'update' || needsPeriodicTokenRefresh)) {
             const refreshed = await apiClient.refreshFirebaseToken(String(token.refreshToken));
             if (refreshed.success && refreshed.data?.token) {
               token.firebaseToken = refreshed.data.token;
+              token.firebaseTokenRefreshedAt = nowMs;
               if (refreshed.data.refreshToken) {
                 token.refreshToken = refreshed.data.refreshToken;
               }
+            } else {
+              // MED-R2-03: Invalidate tokens & elevated roles when Firebase permanently rejects refresh
+              // (disabled user, revoked token, expired refresh token).
+              const errCode = String(refreshed.error?.code || '').toUpperCase();
+              const errMsg = String(refreshed.error?.message || '').toUpperCase();
+              const errHaystack = `${errCode} ${errMsg}`;
+              const isPermanentAuthError =
+                errCode === 'HTTP_401' ||
+                errCode === 'HTTP_403' ||
+                errCode === 'UNAUTHORIZED' ||
+                errCode === 'FORBIDDEN' ||
+                errHaystack.includes('USER_DISABLED') ||
+                errHaystack.includes('TOKEN_EXPIRED') ||
+                errHaystack.includes('INVALID_REFRESH_TOKEN') ||
+                errHaystack.includes('USER_NOT_FOUND');
+              if (isPermanentAuthError) {
+                token.firebaseToken = '';
+                token.refreshToken = '';
+                token.role = 'CUSTOMER';
+                token.isVerified = false;
+              }
+              token.firebaseTokenRefreshedAt = nowMs;
             }
           }
 
           const activeToken = (token.firebaseToken as string) || '';
           if (activeToken) {
-            const meRes = await apiClient.getMe(activeToken);
-            if (meRes.success && meRes.data) {
-              const rawMe = meRes.data as any;
-              const me = rawMe?.user || rawMe?.customer || rawMe?.profile || rawMe?.data || rawMe;
-              token.isVerified =
-                typeof me?.isVerified === 'boolean'
-                  ? me.isVerified
-                  : me?.otpPending === true
-                    ? false
-                    : Boolean(token.isVerified);
-              token.phone = me?.phoneNumber || (token.phone as string) || '';
-              token.pendingPhone = me?.pendingPhone || '';
+            if (trigger === 'update') {
+              const meRes = await apiClient.getMe(activeToken);
+              if (meRes.success && meRes.data) {
+                const rawMe = meRes.data as any;
+                const me = rawMe?.user || rawMe?.customer || rawMe?.profile || rawMe?.data || rawMe;
+                token.isVerified =
+                  typeof me?.isVerified === 'boolean'
+                    ? me.isVerified
+                    : me?.otpPending === true
+                      ? false
+                      : Boolean(token.isVerified);
+                token.phone = me?.phoneNumber || (token.phone as string) || '';
+                token.pendingPhone = me?.pendingPhone || '';
+              }
+            }
+            const agRes = await apiClient.getMyAgentStatus(activeToken);
+            if (agRes.success && agRes.data) {
+              token.accountType = agRes.data.isAgent ? 'travel_agent' : null;
+              token.agentTier = agRes.data.isAgent ? (agRes.data.agentTier || null) : null;
+              token.agentStatus = agRes.data.isAgent ? (agRes.data.status || null) : null;
+              token.agentSyncedAt = nowMs;
             }
           }
         } catch (error) {
@@ -264,6 +364,9 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
         session.user.image = (token.image as string) || (token.picture as string) || '';
         session.user.isVerified = typeof token.isVerified === 'boolean' ? token.isVerified : true;
         session.user.pendingPhone = (token.pendingPhone as string) || '';
+        session.user.accountType = (token.accountType as string | null) ?? null;
+        session.user.agentTier = (token.agentTier as string | null) ?? null;
+        session.user.agentStatus = (token.agentStatus as string | null) ?? null;
       }
       return session;
     },
