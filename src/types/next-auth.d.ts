@@ -24,6 +24,7 @@ declare module 'next-auth' {
     accountType?: string | null;
     agentTier?: string | null;
     agentStatus?: string | null;
+    agentOfficeName?: string | null;
   }
 
   /**
@@ -45,6 +46,7 @@ declare module 'next-auth' {
       accountType?: string | null;
       agentTier?: string | null;
       agentStatus?: string | null;
+      agentOfficeName?: string | null;
     };
   }
 }

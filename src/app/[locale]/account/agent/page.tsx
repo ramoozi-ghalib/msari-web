@@ -5,9 +5,11 @@ import {
   getPublicTravelAgentsConfig,
   getMyTravelAgentStatus,
   getMyTravelAgentCommissions,
+  getMyTravelAgentBankAccounts,
 } from '@/actions/travel-agents';
 import {
   canViewAgentCommissionsStatus,
+  type AgentBankAccount,
   type AgentCommissionsSummary,
   type TravelAgentMe,
 } from '@/lib/travel-agents';
@@ -86,12 +88,19 @@ export default async function AccountAgentPage({
 
   let initialCommissions: AgentCommissionsSummary | null = null;
   let initialCommissionsError: string | null = null;
+  let initialBankAccounts: AgentBankAccount[] = [];
   if (agentMe?.isAgent && canViewAgentCommissionsStatus(agentMe.status)) {
-    const commRes = await getMyTravelAgentCommissions();
+    const [commRes, bankRes] = await Promise.all([
+      getMyTravelAgentCommissions(),
+      getMyTravelAgentBankAccounts(),
+    ]);
     if (commRes.success) {
       initialCommissions = commRes.data;
     } else {
       initialCommissionsError = commRes.error.message;
+    }
+    if (bankRes.success) {
+      initialBankAccounts = bankRes.data.accounts;
     }
   }
 
@@ -106,6 +115,7 @@ export default async function AccountAgentPage({
       initialAgentMe={agentMe}
       initialCommissions={initialCommissions}
       initialCommissionsError={initialCommissionsError}
+      initialBankAccounts={initialBankAccounts}
     />
   );
 }

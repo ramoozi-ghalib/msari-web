@@ -115,6 +115,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
             let accountType: string | null = null;
             let agentTier: string | null = null;
             let agentStatus: string | null = null;
+            let agentOfficeName: string | null = null;
             if (apiRes.data.token) {
               try {
                 const agRes = await apiClient.getMyAgentStatus(apiRes.data.token);
@@ -122,6 +123,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
                   accountType = 'travel_agent';
                   agentTier = agRes.data.agentTier || null;
                   agentStatus = agRes.data.status || null;
+                  agentOfficeName = agRes.data.officeName?.trim() || null;
                 }
               } catch {
                 // Non-fatal: defaults to regular user until refreshed
@@ -141,6 +143,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
               accountType,
               agentTier,
               agentStatus,
+              agentOfficeName,
             };
           }
           await bcrypt.compare(password, DUMMY_HASH);
@@ -173,6 +176,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
           let accountType: string | null = null;
           let agentTier: string | null = null;
           let agentStatus: string | null = null;
+          let agentOfficeName: string | null = null;
           if (apiRes.data.token) {
             try {
               const agRes = await apiClient.getMyAgentStatus(apiRes.data.token);
@@ -180,6 +184,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
                 accountType = 'travel_agent';
                 agentTier = agRes.data.agentTier || null;
                 agentStatus = agRes.data.status || null;
+                agentOfficeName = agRes.data.officeName?.trim() || null;
               }
             } catch {
               // Non-fatal
@@ -198,6 +203,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
           user.accountType = accountType;
           user.agentTier = agentTier;
           user.agentStatus = agentStatus;
+          user.agentOfficeName = agentOfficeName;
           return true;
         } catch (error) {
           console.error('[auth] Google sign-in exchange error:', error);
@@ -219,6 +225,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
             let accountType: string | null = null;
             let agentTier: string | null = null;
             let agentStatus: string | null = null;
+            let agentOfficeName: string | null = null;
             if (apiRes.data.token) {
               try {
                 const agRes = await apiClient.getMyAgentStatus(apiRes.data.token);
@@ -226,6 +233,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
                   accountType = 'travel_agent';
                   agentTier = agRes.data.agentTier || null;
                   agentStatus = agRes.data.status || null;
+                  agentOfficeName = agRes.data.officeName?.trim() || null;
                 }
               } catch {
                 // Non-fatal
@@ -245,6 +253,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
             token.accountType = accountType;
             token.agentTier = agentTier;
             token.agentStatus = agentStatus;
+            token.agentOfficeName = agentOfficeName;
             token.agentSyncedAt = Date.now();
             token.firebaseTokenRefreshedAt = Date.now();
             return token;
@@ -269,6 +278,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
         token.accountType = user.accountType ?? null;
         token.agentTier = user.agentTier ?? null;
         token.agentStatus = user.agentStatus ?? null;
+        token.agentOfficeName = user.agentOfficeName ?? null;
         token.agentSyncedAt = Date.now();
         token.firebaseTokenRefreshedAt = Date.now();
       }
@@ -339,6 +349,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
               token.accountType = agRes.data.isAgent ? 'travel_agent' : null;
               token.agentTier = agRes.data.isAgent ? (agRes.data.agentTier || null) : null;
               token.agentStatus = agRes.data.isAgent ? (agRes.data.status || null) : null;
+              token.agentOfficeName = agRes.data.isAgent ? (agRes.data.officeName?.trim() || null) : null;
               token.agentSyncedAt = nowMs;
             }
           }
@@ -367,6 +378,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
         session.user.accountType = (token.accountType as string | null) ?? null;
         session.user.agentTier = (token.agentTier as string | null) ?? null;
         session.user.agentStatus = (token.agentStatus as string | null) ?? null;
+        session.user.agentOfficeName = (token.agentOfficeName as string | null) ?? null;
       }
       return session;
     },

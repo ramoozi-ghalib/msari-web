@@ -17,6 +17,7 @@ import { RECEIPT_MAX_BASE64_CHARS, validateReceiptDataUrl } from '@/lib/receipt-
 import {
   DEFAULT_TRAVEL_AGENT_CONFIG,
   DUPLICATE_PHONE_MSG_AR,
+  type AgentBankAccount,
   type AgentCommissionsSummary,
   type TravelAgentApplyResult,
   type TravelAgentConfig,
@@ -715,6 +716,186 @@ export async function getMyTravelAgentCommissions(filters?: {
       error: {
         code: res.error?.code || 'COMMISSIONS_FAILED',
         message: res.error?.message || 'تعذر تحميل سجل الحجوزات والعمولات.',
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: { code: 'SERVER_ERROR', message: 'تعذر الاتصال بالخادم.' },
+    };
+  }
+}
+
+const AgentBankAccountInputSchema = z
+  .object({
+    bankName: z.string().min(2, 'يرجى إدخال اسم البنك (حرفين على الأقل).').max(100).trim(),
+    accountNumber: z.string().min(4, 'يرجى إدخال رقم الحساب البنكي بشكل صحيح.').max(80).trim(),
+    currencyCode: z.enum(['yerNorth', 'yerSouth', 'usd', 'sar'], {
+      message: 'يرجى اختيار نوع الحساب (يمني قديم، يمني جديد، دولار، أو سعودي).',
+    }),
+  })
+  .strict();
+
+/** Fetches all saved bank accounts for the signed-in Travel Agent (`GET /v1/agent/bank-accounts`). */
+export async function getMyTravelAgentBankAccounts(): Promise<
+  | { success: true; data: { officeName: string; canEdit: boolean; accounts: AgentBankAccount[] } }
+  | { success: false; error: { code: string; message: string } }
+> {
+  try {
+    const { res } = await callAgentApiWithRefresh((token) =>
+      apiClient.getMyAgentBankAccounts(token)
+    );
+    if (res.success && res.data) {
+      return {
+        success: true,
+        data: {
+          officeName: res.data.officeName || '',
+          canEdit: res.data.canEdit === true,
+          accounts: Array.isArray(res.data.accounts) ? res.data.accounts : [],
+        },
+      };
+    }
+    return {
+      success: false,
+      error: {
+        code: res.error?.code || 'BANK_ACCOUNTS_LOAD_FAILED',
+        message: res.error?.message || 'تعذر تحميل الحسابات البنكية حالياً.',
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: { code: 'SERVER_ERROR', message: 'تعذر الاتصال بالخادم.' },
+    };
+  }
+}
+
+/** Adds a new bank account without OTP; beneficiary name is locked server-side to officeName. */
+export async function addMyTravelAgentBankAccount(rawData: unknown): Promise<
+  | { success: true; data: { officeName: string; account: AgentBankAccount; accounts: AgentBankAccount[] } }
+  | { success: false; error: { code: string; message: string } }
+> {
+  const parsed = AgentBankAccountInputSchema.safeParse(rawData);
+  if (!parsed.success) {
+    const errs = parsed.error.flatten().fieldErrors;
+    const firstKey = (Object.keys(errs) as Array<keyof typeof errs>)[0];
+    const firstMsg = firstKey ? errs[firstKey]?.[0] : undefined;
+    return {
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: firstMsg || 'يرجى التحقق من بيانات الحساب البنكي.' },
+    };
+  }
+
+  try {
+    const { res } = await callAgentApiWithRefresh((token) =>
+      apiClient.addMyAgentBankAccount(token, parsed.data)
+    );
+    if (res.success && res.data) {
+      return {
+        success: true,
+        data: {
+          officeName: res.data.officeName || '',
+          account: res.data.account,
+          accounts: Array.isArray(res.data.accounts) ? res.data.accounts : [],
+        },
+      };
+    }
+    return {
+      success: false,
+      error: {
+        code: res.error?.code || 'BANK_ACCOUNT_ADD_FAILED',
+        message: res.error?.message || 'تعذر إضافة الحساب البنكي حالياً.',
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: { code: 'SERVER_ERROR', message: 'تعذر الاتصال بالخادم.' },
+    };
+  }
+}
+
+/** Edits an existing bank account without OTP; beneficiary name remains locked to officeName. */
+export async function editMyTravelAgentBankAccount(
+  accountId: string,
+  rawData: unknown
+): Promise<
+  | { success: true; data: { officeName: string; account: AgentBankAccount; accounts: AgentBankAccount[] } }
+  | { success: false; error: { code: string; message: string } }
+> {
+  const cleanId = String(accountId || '').trim();
+  if (!cleanId) {
+    return { success: false, error: { code: 'INVALID_ID', message: 'معرف الحساب البنكي غير صالح.' } };
+  }
+  const parsed = AgentBankAccountInputSchema.safeParse(rawData);
+  if (!parsed.success) {
+    const errs = parsed.error.flatten().fieldErrors;
+    const firstKey = (Object.keys(errs) as Array<keyof typeof errs>)[0];
+    const firstMsg = firstKey ? errs[firstKey]?.[0] : undefined;
+    return {
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: firstMsg || 'يرجى التحقق من بيانات الحساب البنكي.' },
+    };
+  }
+
+  try {
+    const { res } = await callAgentApiWithRefresh((token) =>
+      apiClient.updateMyAgentBankAccount(token, cleanId, parsed.data)
+    );
+    if (res.success && res.data) {
+      return {
+        success: true,
+        data: {
+          officeName: res.data.officeName || '',
+          account: res.data.account,
+          accounts: Array.isArray(res.data.accounts) ? res.data.accounts : [],
+        },
+      };
+    }
+    return {
+      success: false,
+      error: {
+        code: res.error?.code || 'BANK_ACCOUNT_UPDATE_FAILED',
+        message: res.error?.message || 'تعذر تعديل الحساب البنكي حالياً.',
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      error: { code: 'SERVER_ERROR', message: 'تعذر الاتصال بالخادم.' },
+    };
+  }
+}
+
+/** Deletes an existing bank account without OTP (`DELETE /v1/agent/bank-accounts/:accountId`). */
+export async function deleteMyTravelAgentBankAccount(
+  accountId: string
+): Promise<
+  | { success: true; data: { officeName: string; accounts: AgentBankAccount[] } }
+  | { success: false; error: { code: string; message: string } }
+> {
+  const cleanId = String(accountId || '').trim();
+  if (!cleanId) {
+    return { success: false, error: { code: 'INVALID_ID', message: 'معرف الحساب البنكي غير صالح.' } };
+  }
+  try {
+    const { res } = await callAgentApiWithRefresh((token) =>
+      apiClient.deleteMyAgentBankAccount(token, cleanId)
+    );
+    if (res.success && res.data) {
+      return {
+        success: true,
+        data: {
+          officeName: res.data.officeName || '',
+          accounts: Array.isArray(res.data.accounts) ? res.data.accounts : [],
+        },
+      };
+    }
+    return {
+      success: false,
+      error: {
+        code: res.error?.code || 'BANK_ACCOUNT_DELETE_FAILED',
+        message: res.error?.message || 'تعذر حذف الحساب البنكي حالياً.',
       },
     };
   } catch {

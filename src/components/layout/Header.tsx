@@ -44,12 +44,19 @@ export default function Header() {
   const router = useRouter();
   const { data: session, status } = useSession();
   const isAuthenticated = status === 'authenticated' && !!session?.user;
+  const isTravelAgent =
+    session?.user?.accountType === 'travel_agent' &&
+    session?.user?.agentStatus !== 'reverted_to_user';
   const user = session?.user ? {
-    name: session.user.name || session.user.email || 'المستخدم',
+    name:
+      (isTravelAgent && session.user.agentOfficeName?.trim()) ||
+      session.user.name ||
+      session.user.email ||
+      'المستخدم',
     email: session.user.email || '',
     image: session.user.image || '',
     canViewAgentCommissions:
-      session.user.accountType === 'travel_agent' &&
+      isTravelAgent &&
       (session.user.agentStatus === 'approved' || session.user.agentStatus === 'suspended'),
   } : null;
   const logout = () => signOut({ callbackUrl: '/' });

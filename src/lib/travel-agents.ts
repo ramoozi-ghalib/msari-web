@@ -41,6 +41,48 @@ export interface TravelAgentApplyResult {
   messageAr: string;
 }
 
+export type AgentBankAccountCurrency = 'yerNorth' | 'yerSouth' | 'usd' | 'sar';
+
+export interface AgentBankAccount {
+  id: string;
+  bankName: string;
+  accountNumber: string;
+  currencyCode: AgentBankAccountCurrency | string;
+  beneficiaryName: string;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export const AGENT_BANK_CURRENCY_OPTIONS: Array<{
+  code: AgentBankAccountCurrency;
+  labelAr: string;
+  labelEn: string;
+}> = [
+  { code: 'yerNorth', labelAr: 'يمني قديم', labelEn: 'Old YER' },
+  { code: 'yerSouth', labelAr: 'يمني جديد', labelEn: 'New YER' },
+  { code: 'usd', labelAr: 'دولار أمريكي', labelEn: 'USD' },
+  { code: 'sar', labelAr: 'ريال سعودي', labelEn: 'SAR' },
+];
+
+export function getBankAccountCurrencyLabel(code?: string | null, locale = 'ar'): string {
+  const isEn = locale === 'en';
+  const normalized = (code || '').trim().toLowerCase();
+  switch (normalized) {
+    case 'yernorth':
+    case 'yer_old':
+      return isEn ? 'Old YER' : 'يمني قديم';
+    case 'yersouth':
+    case 'yer_new':
+      return isEn ? 'New YER' : 'يمني جديد';
+    case 'usd':
+      return isEn ? 'USD' : 'دولار';
+    case 'sar':
+      return isEn ? 'SAR' : 'سعودي';
+    default:
+      return code || '—';
+  }
+}
+
 export interface TravelAgentMe {
   isAgent: boolean;
   uid?: string;
@@ -51,6 +93,7 @@ export interface TravelAgentMe {
   city?: string;
   address?: string;
   hasPayoutProfile?: boolean;
+  bankAccountsCount?: number;
   rejectionReason?: string | null;
   reapplyEligibleAt?: string | null;
   activeApplicationId?: string | null;
@@ -110,6 +153,7 @@ export interface AgentCommissionsSummary {
   fullName: string;
   commissionShareBps: number;
   hasPayoutProfile: boolean;
+  bankAccountsCount?: number;
   totalsByCurrency: Record<string, AgentCurrencyBalance>;
   items: AgentCommissionItem[];
   payouts: AgentPayoutItem[];

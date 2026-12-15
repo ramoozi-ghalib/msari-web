@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { User, Mail, Phone, LogOut, BookOpen, Heart, Hotel, ChevronLeft, Briefcase } from 'lucide-react';
+import { User, Mail, Phone, LogOut, BookOpen, Heart, Hotel, ChevronLeft, Briefcase, Building2, MapPin } from 'lucide-react';
 import { signOut } from 'next-auth/react';
 import type { AuthenticatedUser } from '@/lib/session';
 import {
@@ -33,7 +33,18 @@ export default function ProfileClient({
     await signOut({ callbackUrl: `/${locale}` });
   };
 
-  const name = user?.name || user?.email || 'المستخدم';
+  const isTravelAgent = Boolean(agentMe?.isAgent);
+  const canViewCommissions = isTravelAgent && canViewAgentCommissionsStatus(agentMe?.status);
+  const officeName = isTravelAgent ? (agentMe?.officeName || '').trim() : '';
+  const managerName = (agentMe?.fullName || user?.name || '').trim() || 'لم يُحدد';
+  const officeLocation = isTravelAgent
+    ? [agentMe?.city, agentMe?.address]
+        .map((v) => (v || '').trim())
+        .filter(Boolean)
+        .join(' — ')
+    : '';
+
+  const name = (isTravelAgent && officeName) || user?.name || user?.email || 'المستخدم';
   const email = user?.email || 'لم يُحدد';
   const phone = user?.phone || 'لم يُضَف بعد';
   const userImage = (!imageError && user?.image && typeof user.image === 'string' && user.image.startsWith('http')) ? user.image : null;
@@ -45,9 +56,6 @@ export default function ProfileClient({
     .join('')
     .slice(0, 2)
     .toUpperCase() || 'U';
-
-  const isTravelAgent = Boolean(agentMe?.isAgent);
-  const canViewCommissions = isTravelAgent && canViewAgentCommissionsStatus(agentMe?.status);
 
   const navItems = [
     { icon: User, label: 'الملف الشخصي', href: `/${locale}/account/profile`, active: true },
@@ -177,18 +185,20 @@ export default function ProfileClient({
                         className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
                           agentMe.status === 'approved'
                             ? 'bg-emerald-50 text-emerald-700'
-                            : agentMe.status === 'pending_review'
+                            : agentMe.status === 'draft' || agentMe.status === 'pending_review'
                               ? 'bg-amber-50 text-amber-700'
                               : 'bg-red-50 text-red-700'
                         }`}
                       >
                         {agentMe.status === 'approved'
                           ? 'معتمد'
-                          : agentMe.status === 'pending_review'
-                            ? 'قيد المراجعة'
-                            : agentMe.status === 'rejected'
-                              ? 'مرفوض'
-                              : 'موقوف'}
+                          : agentMe.status === 'draft'
+                            ? 'بانتظار توثيق الحساب'
+                            : agentMe.status === 'pending_review'
+                              ? 'قيد المراجعة'
+                              : agentMe.status === 'rejected'
+                                ? 'مرفوض'
+                                : 'موقوف'}
                       </span>
                     </div>
                     <p className="text-xs text-neutral-500 truncate mt-0.5">
@@ -204,25 +214,72 @@ export default function ProfileClient({
               </Link>
             )}
 
-            {/* 1. Personal Information Card (الاسم، البريد، الهاتف فقط وبدون شارة حساب موثق) */}
+            {/* 1. Office / Personal Information Card */}
             <div className="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-neutral-100">
               <div className="mb-5 pb-4 border-b border-neutral-100">
-                <h2 className="text-base sm:text-lg font-black text-neutral-900">المعلومات الشخصية</h2>
+                <h2 className="text-base sm:text-lg font-black text-neutral-900">
+                  {isTravelAgent ? 'بيانات المكتب' : 'المعلومات الشخصية'}
+                </h2>
               </div>
 
               <div className="space-y-3 sm:space-y-3.5">
-                {/* 1. Full Name */}
-                <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#F8F9FC] border border-neutral-100">
-                  <div className="w-10 h-10 bg-[#1D065C]/10 text-[#1D065C] rounded-xl flex items-center justify-center shrink-0">
-                    <User size={18} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[11px] text-neutral-400 font-semibold mb-0.5">الاسم الكامل</div>
-                    <div className="text-neutral-900 font-bold text-sm sm:text-base break-words">{name}</div>
-                  </div>
-                </div>
+                {isTravelAgent ? (
+                  <>
+                    {/* 1. Office Name */}
+                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#F8F9FC] border border-neutral-100">
+                      <div className="w-10 h-10 bg-[#1D065C]/10 text-[#1D065C] rounded-xl flex items-center justify-center shrink-0">
+                        <Building2 size={18} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[11px] text-neutral-400 font-semibold mb-0.5">اسم المكتب</div>
+                        <div className="text-neutral-900 font-bold text-sm sm:text-base break-words">
+                          {officeName || name}
+                        </div>
+                      </div>
+                    </div>
 
-                {/* 2. Email */}
+                    {/* 2. Manager Name */}
+                    <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#F8F9FC] border border-neutral-100">
+                      <div className="w-10 h-10 bg-[#1D065C]/10 text-[#1D065C] rounded-xl flex items-center justify-center shrink-0">
+                        <User size={18} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[11px] text-neutral-400 font-semibold mb-0.5">اسم المسؤول</div>
+                        <div className="text-neutral-900 font-bold text-sm sm:text-base break-words">
+                          {managerName}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 3. City & Address */}
+                    {officeLocation && (
+                      <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#F8F9FC] border border-neutral-100">
+                        <div className="w-10 h-10 bg-[#1D065C]/10 text-[#1D065C] rounded-xl flex items-center justify-center shrink-0">
+                          <MapPin size={18} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-[11px] text-neutral-400 font-semibold mb-0.5">المدينة والعنوان</div>
+                          <div className="text-neutral-900 font-bold text-sm sm:text-base break-words">
+                            {officeLocation}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  /* 1. Full Name (regular user) */
+                  <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#F8F9FC] border border-neutral-100">
+                    <div className="w-10 h-10 bg-[#1D065C]/10 text-[#1D065C] rounded-xl flex items-center justify-center shrink-0">
+                      <User size={18} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[11px] text-neutral-400 font-semibold mb-0.5">الاسم الكامل</div>
+                      <div className="text-neutral-900 font-bold text-sm sm:text-base break-words">{name}</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Email */}
                 <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#F8F9FC] border border-neutral-100">
                   <div className="w-10 h-10 bg-[#1D065C]/10 text-[#1D065C] rounded-xl flex items-center justify-center shrink-0">
                     <Mail size={18} />
@@ -233,13 +290,13 @@ export default function ProfileClient({
                   </div>
                 </div>
 
-                {/* 3. Phone */}
+                {/* Phone / WhatsApp */}
                 <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#F8F9FC] border border-neutral-100">
                   <div className="w-10 h-10 bg-[#1D065C]/10 text-[#1D065C] rounded-xl flex items-center justify-center shrink-0">
                     <Phone size={18} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[11px] text-neutral-400 font-semibold mb-0.5">رقم الهاتف</div>
+                    <div className="text-[11px] text-neutral-400 font-semibold mb-0.5">رقم الهاتف / الواتساب</div>
                     <div className="text-neutral-900 font-bold text-sm sm:text-base break-words" dir="ltr" style={{ textAlign: 'right' }}>
                       {phone}
                     </div>

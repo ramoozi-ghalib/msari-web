@@ -565,6 +565,10 @@ class ApiClient {
     return this.request<T>('PUT', path, body, headers, timeoutMs);
   }
 
+  public delete<T>(path: string, headers?: Record<string, string>, timeoutMs = 3500) {
+    return this.request<T>('DELETE', path, undefined, headers, timeoutMs);
+  }
+
   // ─── Authentication API ─────────────────────────────────────────────────────
 
   public async loginUser(email: string, password: string): Promise<ApiResponse<{
@@ -1127,6 +1131,123 @@ class ApiClient {
     return this.put(
       '/agent/payout-profile',
       payload,
+      { Authorization: `Bearer ${authToken}` },
+      15000
+    );
+  }
+
+  /** Fetch all saved bank accounts for the signed-in Travel Agent (`GET /v1/agent/bank-accounts`). */
+  public async getMyAgentBankAccounts(authToken: string): Promise<
+    ApiResponse<{
+      ok: boolean;
+      officeName: string;
+      canEdit: boolean;
+      accounts: Array<{
+        id: string;
+        bankName: string;
+        accountNumber: string;
+        currencyCode: string;
+        beneficiaryName: string;
+        createdAt?: string | null;
+        updatedAt?: string | null;
+      }>;
+    }>
+  > {
+    return this.get('/agent/bank-accounts', { Authorization: `Bearer ${authToken}` }, 12000);
+  }
+
+  /** Add a new bank account for the signed-in Travel Agent (`POST /v1/agent/bank-accounts`). */
+  public async addMyAgentBankAccount(
+    authToken: string,
+    payload: { bankName: string; accountNumber: string; currencyCode: string }
+  ): Promise<
+    ApiResponse<{
+      ok: boolean;
+      officeName: string;
+      account: {
+        id: string;
+        bankName: string;
+        accountNumber: string;
+        currencyCode: string;
+        beneficiaryName: string;
+        createdAt?: string | null;
+        updatedAt?: string | null;
+      };
+      accounts: Array<{
+        id: string;
+        bankName: string;
+        accountNumber: string;
+        currencyCode: string;
+        beneficiaryName: string;
+        createdAt?: string | null;
+        updatedAt?: string | null;
+      }>;
+      bankAccountsCount: number;
+    }>
+  > {
+    return this.post('/agent/bank-accounts', payload, { Authorization: `Bearer ${authToken}` }, 15000);
+  }
+
+  /** Edit an existing bank account (`PUT /v1/agent/bank-accounts/:accountId`). */
+  public async updateMyAgentBankAccount(
+    authToken: string,
+    accountId: string,
+    payload: { bankName: string; accountNumber: string; currencyCode: string }
+  ): Promise<
+    ApiResponse<{
+      ok: boolean;
+      officeName: string;
+      account: {
+        id: string;
+        bankName: string;
+        accountNumber: string;
+        currencyCode: string;
+        beneficiaryName: string;
+        createdAt?: string | null;
+        updatedAt?: string | null;
+      };
+      accounts: Array<{
+        id: string;
+        bankName: string;
+        accountNumber: string;
+        currencyCode: string;
+        beneficiaryName: string;
+        createdAt?: string | null;
+        updatedAt?: string | null;
+      }>;
+      bankAccountsCount: number;
+    }>
+  > {
+    return this.put(
+      `/agent/bank-accounts/${encodeURIComponent(accountId)}`,
+      payload,
+      { Authorization: `Bearer ${authToken}` },
+      15000
+    );
+  }
+
+  /** Delete an existing bank account (`DELETE /v1/agent/bank-accounts/:accountId`). */
+  public async deleteMyAgentBankAccount(
+    authToken: string,
+    accountId: string
+  ): Promise<
+    ApiResponse<{
+      ok: boolean;
+      officeName: string;
+      accounts: Array<{
+        id: string;
+        bankName: string;
+        accountNumber: string;
+        currencyCode: string;
+        beneficiaryName: string;
+        createdAt?: string | null;
+        updatedAt?: string | null;
+      }>;
+      bankAccountsCount: number;
+    }>
+  > {
+    return this.delete(
+      `/agent/bank-accounts/${encodeURIComponent(accountId)}`,
       { Authorization: `Bearer ${authToken}` },
       15000
     );
