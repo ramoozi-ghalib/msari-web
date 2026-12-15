@@ -43,6 +43,12 @@
     "typescript": "^5"
   },
   "overrides": {
-    "websocket-driver": ">=0.8.2"
+    "websocket-driver": ">=0.8.3",
+    "undici": "^7.30.5",
+    "cross-spawn": "^7.1.2",
+    "js-yaml": "^4.3.3",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.13"
+    }
   }
 }
