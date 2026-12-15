@@ -105,7 +105,7 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
 
     if (isAgentMode) {
       if (form.officeName.trim().length < 2) {
-        return setError('يرجى إدخال اسم مكتب السفر والسياحة (حرفين على الأقل).');
+        return setError('يرجى إدخال اسم المكتب (حرفين على الأقل).');
       }
       if (form.city.trim().length < 2) {
         return setError('يرجى إدخال اسم المدينة.');
@@ -226,7 +226,7 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
             </h1>
             <p className="text-neutral-500 text-sm leading-relaxed">
               {isAgentMode
-                ? 'أنشئ حساب مكتب السفر والسياحة وابدأ تصفح الفنادق، ويمكنك توثيق الترخيص من ملفك الشخصي.'
+                ? 'أنشئ حساب مكتب السفر والسياحة وابدأ تصفح الفنادق، ويمكنك توثيق حسابك من ملفك الشخصي.'
                 : 'أنشئ حسابك المجاني واستمتع بحجوزات فورية وعروض فندقية حصرية.'}
             </p>
           </div>
@@ -280,9 +280,9 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
 
           {/* Dedicated agency notice in Travel Agent mode */}
           {isAgentMode && (
-            <div className="flex items-start gap-2.5 bg-[var(--brand-primary)]/5 border border-[var(--brand-primary)]/20 text-neutral-800 rounded-2xl p-3.5 mb-5 text-xs leading-relaxed">
-              <Info size={16} className="shrink-0 mt-0.5 text-[var(--brand-primary)]" />
-              <div className="font-bold">
+            <div className="flex items-start gap-2 bg-[var(--brand-primary)]/5 border border-[var(--brand-primary)]/20 text-neutral-600 rounded-2xl px-3 py-2.5 mb-5 text-[11px] leading-relaxed">
+              <Info size={14} className="shrink-0 mt-0.5 text-[var(--brand-primary)]" />
+              <div className="font-normal">
                 حساب الوكيل مخصّص لمكاتب السفر والسياحة وليس للاستخدام الشخصي.
               </div>
             </div>
@@ -305,7 +305,7 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
             {isAgentMode && (
               <div>
                 <label htmlFor="officeName" className="block text-xs sm:text-sm font-bold text-neutral-800 mb-1.5">
-                  اسم مكتب السفر والسياحة
+                  اسم المكتب
                 </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 start-0 ps-3.5 flex items-center pointer-events-none text-neutral-400">
@@ -318,16 +318,16 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
                     onChange={(e) => set('officeName', e.target.value)}
                     placeholder="مثال: مكتب أفق للسفريات والسياحة"
                     required
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-4 py-3 text-sm text-neutral-900 placeholder:text-xs placeholder:font-normal placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
                   />
                 </div>
               </div>
             )}
 
-            {/* Full Name Field */}
+            {/* Full Name / Manager Name Field */}
             <div>
               <label htmlFor="name" className="block text-xs sm:text-sm font-bold text-neutral-800 mb-1.5">
-                الاسم الكامل
+                {isAgentMode ? 'اسم المسؤول' : 'الاسم الكامل'}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 start-0 ps-3.5 flex items-center pointer-events-none text-neutral-400">
@@ -338,10 +338,10 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
                   type="text"
                   value={form.name}
                   onChange={(e) => set('name', e.target.value)}
-                  placeholder="محمد أحمد علي"
+                  placeholder="الاسم الثلاثي"
                   required
                   autoComplete="name"
-                  className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
+                  className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-4 py-3 text-sm text-neutral-900 placeholder:text-xs placeholder:font-normal placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
                 />
               </div>
             </div>
@@ -364,7 +364,7 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
                       onChange={(e) => set('city', e.target.value)}
                       placeholder="مثال: عدن"
                       required
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-3 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-3 py-3 text-sm text-neutral-900 placeholder:text-xs placeholder:font-normal placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
                     />
                   </div>
                 </div>
@@ -383,7 +383,7 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
                       onChange={(e) => set('address', e.target.value)}
                       placeholder="الشارع / الحي"
                       required
-                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-3 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-3 py-3 text-sm text-neutral-900 placeholder:text-xs placeholder:font-normal placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
                     />
                   </div>
                 </div>
@@ -409,7 +409,7 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
                   autoComplete="email"
                   inputMode="email"
                   dir="ltr"
-                  className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
+                  className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-4 py-3 text-sm text-neutral-900 placeholder:text-xs placeholder:font-normal placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
                 />
               </div>
             </div>
@@ -417,7 +417,7 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
             {/* Phone Number Field */}
             <div>
               <label htmlFor="phone" className="block text-xs sm:text-sm font-bold text-neutral-800 mb-1.5">
-                {isAgentMode ? 'رقم الهاتف / الواتساب' : 'رقم الهاتف'}
+                رقم الهاتف / الواتساب
               </label>
               <div className="flex gap-2" dir="ltr">
                 <select
@@ -446,7 +446,7 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
                     autoComplete="tel"
                     inputMode="tel"
                     dir="ltr"
-                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-4 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-4 py-3 text-sm text-neutral-900 placeholder:text-xs placeholder:font-normal placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
                   />
                 </div>
               </div>
@@ -474,7 +474,7 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
                   minLength={10}
                   autoComplete="new-password"
                   dir="ltr"
-                  className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-11 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
+                  className="w-full rounded-xl border border-neutral-200 bg-neutral-50/50 ps-10 pe-11 py-3 text-sm text-neutral-900 placeholder:text-xs placeholder:font-normal placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none"
                 />
                 <button
                   type="button"
@@ -530,7 +530,7 @@ function RegisterForm({ initialAgentConfig }: RegisterClientProps) {
                     form.confirm && form.password === form.confirm
                       ? 'border-emerald-300 bg-emerald-50/20'
                       : 'border-neutral-200 bg-neutral-50/50'
-                  } ps-10 pe-11 py-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none`}
+                  } ps-10 pe-11 py-3 text-sm text-neutral-900 placeholder:text-xs placeholder:font-normal placeholder:text-neutral-400 focus:bg-white focus:border-[var(--brand-primary)] focus:ring-4 focus:ring-[var(--brand-primary)]/10 transition-all outline-none`}
                 />
                 <button
                   type="button"
